@@ -1,0 +1,6 @@
+{
+  "name": "Lumix - Mascota Virtual de Convivencia Escolar",
+  "description": "Plataforma de convivencia escolar y mascota virtual socioemocional Lumix para el Colegio Fénix con roles RBAC, semáforo diario, botón de alerta socioemocional y contención con Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

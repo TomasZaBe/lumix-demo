@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Lumix Convivencia Escolar",
+    "slug": "lumix-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "cl.sercopro.lumixfenix"
+    },
+    "android": {
+      "package": "cl.sercopro.lumixfenix",
+      "adaptiveIcon": {
+        "backgroundColor": "#4F46E5"
+      }
+    }
+  }
+}
