@@ -28,7 +28,7 @@ import {
   Minimize2,
   ShieldAlert,
 } from 'lucide-react';
-import { authService, MobileUser, WebUser } from './services/authService';
+import { authService, MobileUser, WebUser, PADRON_MOVIL } from './services/authService';
 import { mockService, LumixState, AlertTicket } from './services/mockService';
 
 // Mobile Screens & Components
@@ -50,11 +50,25 @@ import { CodeExplorerView } from './components/CodeExplorerView';
 
 type PlatformMode = 'mobile' | 'web' | 'architecture';
 
+// Deja activo en mockService al estudiante de la sesión móvil: el propio estudiante,
+// o el pupilo si quien entró es un apoderado.
+function activarEstudianteDeSesion(user: MobileUser) {
+  const rut =
+    user.rol === 'estudiante'
+      ? user.rut
+      : PADRON_MOVIL.apoderados.find((a) => a.rut === user.rut)?.pupiloRut;
+  if (rut) mockService.setStudentByRut(rut);
+}
+
 export default function App() {
   const [platformMode, setPlatformMode] = useState<PlatformMode>('mobile');
 
   // Authentication states
-  const [mobileUser, setMobileUser] = useState<MobileUser | null>(authService.getMobileSession());
+  const [mobileUser, setMobileUser] = useState<MobileUser | null>(() => {
+    const session = authService.getMobileSession();
+    if (session) activarEstudianteDeSesion(session);
+    return session;
+  });
   const [webUser, setWebUser] = useState<WebUser | null>(authService.getWebSession());
 
   // Pet state
@@ -78,10 +92,9 @@ export default function App() {
   };
 
   const handleMobileLogin = (user: MobileUser) => {
+    activarEstudianteDeSesion(user);
+    setLumixState(mockService.getLumixState());
     setMobileUser(user);
-    if (user.rol === 'estudiante') {
-      mockService.setStudentByRut(user.rut);
-    }
   };
 
   const handleMobileLogout = () => {
