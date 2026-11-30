@@ -238,12 +238,28 @@ export const LINEAS_EMERGENCIA_CHILE = [
   },
 ];
 
+// Fecha local (sin hora) para comparar días del semáforo
+const diaLocal = (fecha: Date) => `${fecha.getFullYear()}-${fecha.getMonth()}-${fecha.getDate()}`;
+
+export function semaforoRespondidoHoy(state: LumixState): boolean {
+  return Boolean(state.lastSemaforo) && diaLocal(new Date(state.lastSemaforo!)) === diaLocal(new Date());
+}
+
+function fueAyer(iso: string): boolean {
+  const ayer = new Date();
+  ayer.setDate(ayer.getDate() - 1);
+  return diaLocal(new Date(iso)) === diaLocal(ayer);
+}
+
+// Copia los accesorios para que las compras de un estudiante no modifiquen STORE_ITEMS
+const copiarTienda = (): StoreItem[] => STORE_ITEMS.map((item) => ({ ...item }));
+
 // LocalStorage Persistence Wrapper for Mock Simulation
 class MockService {
   private lumixState: LumixState = { ...INITIAL_LUMIX_STATE };
   private currentStudent: StudentProfile = PADRON_ESCOLAR_COLEGIO_FENIX[0];
   private comunicados: Comunicado[] = [...COMUNICADOS_INICIALES];
-  private storeItems: StoreItem[] = [...STORE_ITEMS];
+  private storeItems: StoreItem[] = copiarTienda();
   private semaforoHistory: SemaforoRecord[] = [
     {
       id: 'sem-01',
@@ -265,13 +281,25 @@ class MockService {
     this.loadState();
   }
 
+  // Cada estudiante tiene su propia mascota y tienda guardadas bajo su RUT
+  private storageKeys() {
+    const rut = this.currentStudent.rut;
+    return {
+      pet: `lumix_pet_state_${rut}`,
+      store: `lumix_store_items_${rut}`,
+    };
+  }
+
   private loadState() {
+    this.lumixState = { ...INITIAL_LUMIX_STATE };
+    this.storeItems = copiarTienda();
     try {
-      const saved = localStorage.getItem('lumix_pet_state');
+      const keys = this.storageKeys();
+      const saved = localStorage.getItem(keys.pet);
       if (saved) {
         this.lumixState = JSON.parse(saved);
       }
-      const savedStore = localStorage.getItem('lumix_store_items');
+      const savedStore = localStorage.getItem(keys.store);
       if (savedStore) {
         this.storeItems = JSON.parse(savedStore);
       }
@@ -282,8 +310,9 @@ class MockService {
 
   private saveState() {
     try {
-      localStorage.setItem('lumix_pet_state', JSON.stringify(this.lumixState));
-      localStorage.setItem('lumix_store_items', JSON.stringify(this.storeItems));
+      const keys = this.storageKeys();
+      localStorage.setItem(keys.pet, JSON.stringify(this.lumixState));
+      localStorage.setItem(keys.store, JSON.stringify(this.storeItems));
     } catch {
       // ignore
     }
@@ -297,6 +326,7 @@ class MockService {
     const found = PADRON_ESCOLAR_COLEGIO_FENIX.find((s) => s.rut === rut);
     if (found) {
       this.currentStudent = found;
+      this.loadState();
       return true;
     }
     return false;
@@ -355,6 +385,7 @@ class MockService {
   }
 
   // Registro del Semáforo Emocional Diario (< 45s)
+  // Se puede responder varias veces al día (editar), pero la racha y las recompensas cuentan una vez por día.
   registerSemaforo(nivel: 'verde' | 'amarillo' | 'rojo', subemocion: string, nota?: string): SemaforoRecord {
     const record: SemaforoRecord = {
       id: 'sem-' + Date.now(),
@@ -366,15 +397,20 @@ class MockService {
     };
 
     this.semaforoHistory.unshift(record);
+
+    if (!semaforoRespondidoHoy(this.lumixState)) {
+      const anterior = this.lumixState.lastSemaforo;
+      // Racha: sigue si el último check-in fue ayer (o si no hay registro previo); si no, parte de nuevo
+      this.lumixState.streakDays = !anterior || fueAyer(anterior) ? this.lumixState.streakDays + 1 : 1;
+
+      // Gamification rewards (+15 Ánimo, +25 XP, +5 Monedas)
+      this.lumixState.happiness = Math.min(100, this.lumixState.happiness + 15);
+      this.lumixState.energy = Math.min(100, this.lumixState.energy + 10);
+      this.addXp(25);
+      this.lumixState.coins += 5;
+    }
+
     this.lumixState.lastSemaforo = record.timestamp;
-    this.lumixState.streakDays += 1;
-
-    // Gamification rewards (+15 Ánimo, +25 XP, +5 Monedas)
-    this.lumixState.happiness = Math.min(100, this.lumixState.happiness + 15);
-    this.lumixState.energy = Math.min(100, this.lumixState.energy + 10);
-    this.addXp(25);
-    this.lumixState.coins += 5;
-
     this.saveState();
     return record;
   }
@@ -406,14 +442,14 @@ class MockService {
 
   buyOrEquipItem(itemId: string): { success: boolean; message: string; state: LumixState } {
     const item = this.storeItems.find((i) => i.id === itemId);
-    if (!item) return { success: false, message: 'Accesorio no encontrado', state: this.lumixState };
+    if (!item) return { success: false, message: 'Accesorio no encontrado', state: { ...this.lumixState } };
 
     if (!item.desbloqueado) {
       if (this.lumixState.coins < item.precio) {
         return {
           success: false,
           message: `Necesitas ${item.precio} monedas Lumix. Tienes ${this.lumixState.coins}.`,
-          state: this.lumixState,
+          state: { ...this.lumixState },
         };
       }
       this.lumixState.coins -= item.precio;
@@ -434,7 +470,7 @@ class MockService {
     return {
       success: true,
       message: item.equipado ? `¡Has equipado ${item.nombre}!` : `Has desequipado ${item.nombre}.`,
-      state: this.lumixState,
+      state: { ...this.lumixState },
     };
   }
 

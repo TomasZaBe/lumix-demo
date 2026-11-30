@@ -11,7 +11,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { X, CheckCircle2, Smile, AlertTriangle, Frown, Sparkles, Clock, Heart } from 'lucide-react';
-import { mockService } from '../services/mockService';
+import { mockService, semaforoRespondidoHoy } from '../services/mockService';
 
 interface SemaforoModalProps {
   isOpen: boolean;
@@ -57,6 +57,8 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
   const [secondsElapsed, setSecondsElapsed] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [rewardAnimation, setRewardAnimation] = useState(false);
+  // false cuando el estudiante solo está editando el check-in de hoy (sin nuevas recompensas)
+  const [huboRecompensa, setHuboRecompensa] = useState(true);
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -71,6 +73,8 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
 
   if (!isOpen) return null;
 
+  const yaRespondioHoy = semaforoRespondidoHoy(mockService.getLumixState());
+
   const handleSelectNivel = (nivel: NivelColor) => {
     setSelectedNivel(nivel);
     setStep(2);
@@ -84,6 +88,7 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
   const handleFinish = () => {
     if (!selectedNivel || !selectedSubemocion) return;
     setIsSubmitting(true);
+    setHuboRecompensa(!yaRespondioHoy);
 
     // Save in mockService
     mockService.registerSemaforo(
@@ -157,12 +162,15 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
                 🎉
               </div>
               <h4 className="text-xl font-bold text-slate-800 font-heading">
-                ¡Check-in registrado!
+                {huboRecompensa ? '¡Check-in registrado!' : '¡Check-in actualizado!'}
               </h4>
               <p className="text-xs text-slate-500 max-w-xs">
-                Lumix se siente muy acompañado y comprendido gracias a tu reporte diario.
+                {huboRecompensa
+                  ? 'Lumix se siente muy acompañado y comprendido gracias a tu reporte diario.'
+                  : 'Guardamos tu nuevo estado de hoy. Las recompensas se ganan una vez al día.'}
               </p>
 
+              {huboRecompensa && (
               <div className="flex items-center justify-center gap-3 pt-2">
                 <span className="flex items-center gap-1 px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 rounded-full text-xs font-bold">
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" /> +25 XP
@@ -174,6 +182,7 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
                   🪙 +5 Monedas
                 </span>
               </div>
+              )}
             </motion.div>
           ) : (
             <>
@@ -367,7 +376,7 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
                     ) : (
                       <>
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Confirmar Check-in (+25 XP)</span>
+                        <span>{yaRespondioHoy ? 'Actualizar Check-in de hoy' : 'Confirmar Check-in (+25 XP)'}</span>
                       </>
                     )}
                   </button>

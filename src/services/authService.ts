@@ -30,7 +30,7 @@ export interface WebUser {
 // Cuentas registradas en Padrón Escolar para la App Móvil
 export const PADRON_MOVIL: {
   estudiantes: Array<MobileUser & { pin: string }>;
-  apoderados: Array<MobileUser & { clave: string }>;
+  apoderados: Array<MobileUser & { clave: string; pupiloRut: string }>;
 } = {
   estudiantes: [
     {
@@ -63,6 +63,7 @@ export const PADRON_MOVIL: {
       rut: '14.821.903-5',
       nombre: 'Marcela González Silva',
       rol: 'apoderado',
+      pupiloRut: '21.849.201-4',
       pupiloNombre: 'Lucas Tapia González',
       pupiloCurso: '1° Medio A',
       colegio: 'Colegio Fénix - Valparaíso',
@@ -72,6 +73,7 @@ export const PADRON_MOVIL: {
       rut: '15.390.112-8',
       nombre: 'Claudia Díaz Ruiz',
       rol: 'apoderado',
+      pupiloRut: '22.091.314-K',
       pupiloNombre: 'Sebastián Valenzuela Díaz',
       pupiloCurso: '8° Básico A',
       colegio: 'Colegio Fénix - Valparaíso',

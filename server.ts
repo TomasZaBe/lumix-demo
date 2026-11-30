@@ -99,22 +99,39 @@ let ticketsAlerta: TicketAlert[] = [
   },
 ];
 
+// Señales de riesgo en el mensaje del estudiante. Se revisan siempre, aunque Gemini no responda,
+// para que la sugerencia del Botón de Alerta no dependa de la IA.
+function detectarCrisis(message: string): boolean {
+  const lowerMsg = message.toLowerCase();
+  return (
+    lowerMsg.includes('suicid') ||
+    lowerMsg.includes('morir') ||
+    lowerMsg.includes('matar') ||
+    lowerMsg.includes('cortar') ||
+    lowerMsg.includes('nadie me quiere') ||
+    lowerMsg.includes('no aguanto mas') ||
+    lowerMsg.includes('no aguanto más')
+  );
+}
+
 // API Routes
 
 // 1. Chat with Lumix using Google Gemini Flash SDK (temp 0.2)
 app.post('/api/lumix/chat', async (req: Request, res: Response) => {
+  const { message, history = [], petState } = req.body ?? {};
+
+  if (!message || typeof message !== 'string') {
+    return res.status(400).json({ error: 'El mensaje es requerido' });
+  }
+
+  const isCrisis = detectarCrisis(message);
+
   try {
-    const { message, history = [], petState } = req.body;
-
-    if (!message || typeof message !== 'string') {
-      return res.status(400).json({ error: 'El mensaje es requerido' });
-    }
-
     if (!process.env.GEMINI_API_KEY) {
       // Fallback response with pedagogical empathy if API key not set yet
       return res.json({
         reply: `¡Hola! Soy Lumix, tu compañero hipopótamo 🦛. Te escucho atentamente. Sé que la vida escolar a veces trae muchos desafíos, pero recuerda que cada paso cuenta. ¿Quieres que hagamos juntos una respiración profunda en cuatro tiempos (4-7-8) o prefieres contarme más de cómo te sientes hoy?`,
-        suggestAlert: false,
+        suggestAlert: isCrisis,
         source: 'fallback-empathy',
       });
     }
@@ -146,17 +163,6 @@ app.post('/api/lumix/chat', async (req: Request, res: Response) => {
 
     const reply = response.text || 'Lumix te escucha con mucho cariño. Estoy aquí para acompañarte siempre.';
 
-    // Check if reply or user message warrants urgent alert suggestion
-    const lowerMsg = message.toLowerCase();
-    const isCrisis =
-      lowerMsg.includes('suicid') ||
-      lowerMsg.includes('morir') ||
-      lowerMsg.includes('matar') ||
-      lowerMsg.includes('cortar') ||
-      lowerMsg.includes('nadie me quiere') ||
-      lowerMsg.includes('no aguanto mas') ||
-      lowerMsg.includes('no aguanto más');
-
     return res.json({
       reply,
       suggestAlert: isCrisis,
@@ -166,7 +172,7 @@ app.post('/api/lumix/chat', async (req: Request, res: Response) => {
     console.error('Error en /api/lumix/chat:', error);
     return res.json({
       reply: '¡Aquí estoy contigo! A veces las palabras cuestan salir, pero recuerda que eres importante. Si sientes que es un momento difícil, recuerda que puedes usar el botón "Necesito hablar con alguien" para que Convivencia Escolar te apoye de inmediato.',
-      suggestAlert: false,
+      suggestAlert: isCrisis,
       error: error.message,
     });
   }
