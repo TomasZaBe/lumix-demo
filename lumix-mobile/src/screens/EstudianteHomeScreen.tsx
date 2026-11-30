@@ -1,148 +1,220 @@
 /**
- * [PROYECTO 1: APP MÓVIL - Expo SDK 57]
+ * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/src/screens/EstudianteHomeScreen.tsx
  *
- * Pantalla principal del Estudiante en React Native:
- * - Mascota Lumix (react-native-svg)
- * - Barras de Energía y Ánimo
- * - Semáforo Diario (< 45s SLA)
- * - Botón de Alerta Socioemocional (< 2s SLA)
+ * Pantalla principal del Estudiante:
+ * - Mascota Lumix con barras de Energía, Ánimo y XP; racha y monedas
+ * - Semáforo diario, chat con Lumix, respiración 4-7-8, tienda y comunicados
+ * - Botón de Alerta Socioemocional ("🚨 Necesito hablar con alguien")
  */
 
-import React, { useState } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  SafeAreaView,
-} from 'react-native';
+import React, { useRef, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { LumixPet } from '../components/LumixPet';
-import { mockService, LumixState } from '../services/mockService';
-import { MobileUser } from '../services/authService';
+import { ProgressBar } from '../components/ProgressBar';
 import SemaforoModal from '../components/SemaforoModal';
 import BotonAlertaModal from '../components/BotonAlertaModal';
+import ChatModal from '../components/ChatModal';
+import TipsModal from '../components/TipsModal';
+import TiendaModal from '../components/TiendaModal';
+import ComunicadosModal from '../components/ComunicadosModal';
+import { mockService, LumixState, semaforoRespondidoHoy, AccionLumix } from '../services/mockService';
+import { colors } from '../theme';
 
 interface Props {
-  user: MobileUser;
   onLogout: () => void;
 }
 
-export default function EstudianteHomeScreen({ user, onLogout }: Props) {
-  const [petState, setPetState] = useState<LumixState>(mockService.getLumixState());
-  const [modalSemaforo, setModalSemaforo] = useState(false);
-  const [modalAlerta, setModalAlerta] = useState(false);
+type ModalAbierto = 'semaforo' | 'alerta' | 'chat' | 'tips' | 'tienda' | 'comunicados' | null;
 
-  const handleAction = (action: 'feed' | 'pet' | 'hydrate' | 'breathe') => {
-    const res = mockService.interactWithLumix(action);
-    setPetState(res.state);
+export default function EstudianteHomeScreen({ onLogout }: Props) {
+  const student = mockService.getStudent();
+  const [pet, setPet] = useState<LumixState>(mockService.getLumixState());
+  const [modal, setModal] = useState<ModalAbierto>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [noLeidos, setNoLeidos] = useState(mockService.getComunicados().filter((c) => !c.leido).length);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const mostrarToast = (mensaje: string) => {
+    setToast(mensaje);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2500);
   };
 
+  const interactuar = (action: AccionLumix) => {
+    const res = mockService.interactWithLumix(action);
+    setPet(res.state);
+    mostrarToast(res.message);
+  };
+
+  const refrescar = () => setPet(mockService.getLumixState());
+  const cerrar = () => setModal(null);
+  const respondidoHoy = semaforoRespondidoHoy(pet);
+
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.name}>{user.nombre}</Text>
-            <Text style={styles.course}>{user.curso} · RUT: {user.rut}</Text>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      {/* Barra superior */}
+      <View style={styles.appBar}>
+        <View style={styles.userRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{student.nombre.charAt(0)}</Text>
           </View>
-          <View style={styles.headerRight}>
-            <View style={styles.coinsBadge}>
-              <Text style={styles.coinsText}>🪙 {petState.coins}</Text>
-            </View>
-            <TouchableOpacity onPress={onLogout} style={styles.logoutBtn}>
-              <Text style={styles.logoutText}>Salir</Text>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.userName} numberOfLines={1}>
+              {student.nombre}
+            </Text>
+            <Text style={styles.userSub}>
+              {student.curso} · RUT: {student.rut}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.badges}>
+          <Text style={styles.streak}>🔥 {pet.streakDays}d</Text>
+          <TouchableOpacity onPress={() => setModal('tienda')}>
+            <Text style={styles.coins}>🪙 {pet.coins}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setModal('comunicados')} style={styles.iconBtn} accessibilityLabel="Comunicados">
+            <Text style={styles.iconText}>🔔</Text>
+            {noLeidos > 0 && <View style={styles.dot} />}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onLogout} style={styles.iconBtn} accessibilityLabel="Cerrar sesión">
+            <Text style={styles.logoutText}>Salir</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        {toast && <Text style={styles.toast}>{toast}</Text>}
+
+        {/* Mascota */}
+        <View style={styles.petCard}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.titleChip}>🏅 {pet.title}</Text>
+            <TouchableOpacity onPress={() => setModal('tienda')}>
+              <Text style={styles.storeChip}>🛍️ Tienda</Text>
             </TouchableOpacity>
           </View>
-        </View>
 
-        {/* Mascota Lumix */}
-        <View style={styles.petCard}>
-          <Text style={styles.badgeLevel}>NIVEL {petState.level} · {petState.title}</Text>
-          <LumixPet
-            energy={petState.energy}
-            happiness={petState.happiness}
-            level={petState.level}
-            equippedItem={petState.equippedItem}
-            onAction={handleAction}
-          />
-        </View>
+          <LumixPet energy={pet.energy} happiness={pet.happiness} equippedItem={pet.equippedItem} onAction={interactuar} />
 
-        {/* Barras de Energía y Ánimo */}
-        <View style={styles.metricsCard}>
-          <View style={styles.metricRow}>
-            <Text style={styles.metricLabel}>⚡ Energía & Autocuidado</Text>
-            <Text style={styles.metricVal}>{petState.energy}%</Text>
-          </View>
-          <View style={styles.barTrack}>
-            <View style={[styles.barFill, { width: `${petState.energy}%`, backgroundColor: '#10B981' }]} />
-          </View>
-
-          <View style={styles.metricRow}>
-            <Text style={styles.metricLabel}>💖 Ánimo & Bienestar</Text>
-            <Text style={styles.metricVal}>{petState.happiness}%</Text>
-          </View>
-          <View style={styles.barTrack}>
-            <View style={[styles.barFill, { width: `${petState.happiness}%`, backgroundColor: '#F43F5E' }]} />
+          <View style={styles.bars}>
+            <ProgressBar label="⚡ Energía & Autocuidado" value={`${pet.energy}%`} percent={pet.energy} color={colors.emerald500} labelColor={colors.emerald700} />
+            <ProgressBar label="💖 Ánimo & Bienestar" value={`${pet.happiness}%`} percent={pet.happiness} color={colors.rose500} labelColor={colors.rose600} />
+            <ProgressBar
+              label={`Experiencia · Nivel ${pet.level}`}
+              value={`${pet.xp} / ${pet.xpMax} XP`}
+              percent={(pet.xp / pet.xpMax) * 100}
+              color={colors.indigo500}
+              labelColor={colors.slate500}
+              height={6}
+            />
           </View>
         </View>
 
-        {/* Semáforo Diario (< 45s SLA) */}
-        <TouchableOpacity style={styles.btnSemaforo} onPress={() => setModalSemaforo(true)}>
-          <Text style={styles.btnIcon}>🚦</Text>
-          <View>
-            <Text style={styles.btnTitle}>Semáforo Emocional Diario</Text>
-            <Text style={styles.btnSubtitle}>Check-in rápido en menos de 45 segundos</Text>
+        {/* Semáforo diario */}
+        <TouchableOpacity
+          style={[styles.semaforo, respondidoHoy ? styles.semaforoHecho : styles.semaforoPendiente]}
+          onPress={() => setModal('semaforo')}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.semaforoEmoji}>{respondidoHoy ? '✅' : '🚦'}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.semaforoTitle, respondidoHoy && { color: colors.emerald900 }]}>
+              {respondidoHoy ? '¡Semáforo diario completado!' : 'Check-in emocional diario'}
+            </Text>
+            <Text style={[styles.semaforoSub, respondidoHoy && { color: colors.emerald700 }]}>
+              {respondidoHoy ? 'Registrado hoy · Puedes volver a editarlo' : 'Solo 3 toques en menos de 45 seg (+25 XP y +15 Ánimo)'}
+            </Text>
           </View>
+          <Text style={[styles.semaforoCta, respondidoHoy && styles.semaforoCtaHecho]}>{respondidoHoy ? 'Ver' : 'Iniciar'}</Text>
         </TouchableOpacity>
 
-        {/* Botón de Alerta Socioemocional (< 2s SLA) */}
-        <TouchableOpacity style={styles.btnAlerta} onPress={() => setModalAlerta(true)}>
-          <Text style={styles.btnAlertaTitle}>🚨 Necesito hablar con alguien</Text>
-          <Text style={styles.btnAlertaSubtitle}>Aviso confidencial a Dupla Psicosocial (&lt; 2s)</Text>
+        {/* Accesos rápidos */}
+        <View style={styles.grid}>
+          <TouchableOpacity style={styles.gridBtn} onPress={() => setModal('chat')}>
+            <Text style={[styles.gridIcon, { backgroundColor: colors.indigo100 }]}>💬</Text>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.gridTitle}>Hablar con Lumix</Text>
+              <Text style={styles.gridSub}>Contención segura IA</Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.gridBtn} onPress={() => setModal('tips')}>
+            <Text style={[styles.gridIcon, { backgroundColor: colors.teal100 }]}>🌬️</Text>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.gridTitle}>Respiración 4-7-8</Text>
+              <Text style={styles.gridSub}>Pausas activas</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        {/* Botón de alerta */}
+        <TouchableOpacity style={styles.alertBtn} onPress={() => setModal('alerta')}>
+          <Text style={styles.alertText}>🚨 Necesito hablar con alguien</Text>
         </TouchableOpacity>
+        <Text style={styles.alertCaption}>Conexión directa y confidencial con la Dupla Psicosocial del Colegio Fénix</Text>
       </ScrollView>
 
-      {/* Modales */}
-      <SemaforoModal
-        visible={modalSemaforo}
-        onClose={() => setModalSemaforo(false)}
-        onSaved={() => setPetState(mockService.getLumixState())}
-      />
-      <BotonAlertaModal
-        visible={modalAlerta}
-        onClose={() => setModalAlerta(false)}
+      <SemaforoModal visible={modal === 'semaforo'} onClose={cerrar} onSaved={refrescar} onOpenAlert={() => setModal('alerta')} />
+      <BotonAlertaModal visible={modal === 'alerta'} onClose={cerrar} />
+      <ChatModal visible={modal === 'chat'} onClose={cerrar} onOpenAlert={() => setModal('alerta')} />
+      <TipsModal visible={modal === 'tips'} onClose={cerrar} onCompleteExercise={refrescar} />
+      <TiendaModal visible={modal === 'tienda'} onClose={cerrar} onStateChange={setPet} />
+      <ComunicadosModal
+        visible={modal === 'comunicados'}
+        onClose={cerrar}
+        onRead={() => setNoLeidos(mockService.getComunicados().filter((c) => !c.leido).length)}
       />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F0F9FF' },
-  container: { padding: 16 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  name: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
-  course: { fontSize: 11, color: '#64748B' },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  coinsBadge: { backgroundColor: '#EEF2FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  coinsText: { fontSize: 11, fontWeight: '700', color: '#4338CA' },
-  logoutBtn: { backgroundColor: '#F1F5F9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
-  logoutText: { fontSize: 11, color: '#64748B', fontWeight: '600' },
-  petCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 16, alignItems: 'center', marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' },
-  badgeLevel: { fontSize: 10, fontWeight: '800', color: '#6366F1', letterSpacing: 0.8, marginBottom: 8 },
-  metricsCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' },
-  metricRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  metricLabel: { fontSize: 11, fontWeight: '700', color: '#334155' },
-  metricVal: { fontSize: 11, fontWeight: '800', color: '#0F172A' },
-  barTrack: { height: 8, backgroundColor: '#F1F5F9', borderRadius: 4, marginBottom: 12, overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: 4 },
-  btnSemaforo: { backgroundColor: '#4F46E5', borderRadius: 18, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  btnIcon: { fontSize: 24 },
-  btnTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
-  btnSubtitle: { color: '#C7D2FE', fontSize: 11 },
-  btnAlerta: { backgroundColor: '#E11D48', borderRadius: 18, padding: 16, alignItems: 'center' },
-  btnAlertaTitle: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
-  btnAlertaSubtitle: { color: '#FFE4E6', fontSize: 10, marginTop: 2 },
+  safe: { flex: 1, backgroundColor: colors.indigo50 },
+  appBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.indigo100,
+    gap: 8,
+  },
+  userRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.indigo600, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: colors.white, fontWeight: '800', fontSize: 14 },
+  userName: { fontSize: 13, fontWeight: '800', color: colors.slate800 },
+  userSub: { fontSize: 10, color: colors.slate500 },
+  badges: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  streak: { fontSize: 12, fontWeight: '800', color: colors.amber700, backgroundColor: colors.amber50, borderWidth: 1, borderColor: colors.amber200, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
+  coins: { fontSize: 12, fontWeight: '800', color: colors.indigo700, backgroundColor: colors.indigo50, borderWidth: 1, borderColor: colors.indigo200, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, overflow: 'hidden' },
+  iconBtn: { padding: 4 },
+  iconText: { fontSize: 18, color: colors.slate600 },
+  logoutText: { fontSize: 11, fontWeight: '700', color: colors.slate500 },
+  dot: { position: 'absolute', top: 4, right: 3, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.rose500 },
+  content: { padding: 16, gap: 14, paddingBottom: 32 },
+  toast: { backgroundColor: colors.indigo600, color: colors.white, fontSize: 12, fontWeight: '700', textAlign: 'center', padding: 10, borderRadius: 14, overflow: 'hidden' },
+  petCard: { backgroundColor: colors.white, borderRadius: 28, padding: 16, borderWidth: 1, borderColor: colors.sky100, gap: 6 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  titleChip: { fontSize: 10, fontWeight: '800', color: colors.indigo600, backgroundColor: colors.indigo50, borderWidth: 1, borderColor: colors.indigo100, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, overflow: 'hidden', textTransform: 'uppercase' },
+  storeChip: { fontSize: 11, fontWeight: '700', color: colors.slate600, borderWidth: 1, borderColor: colors.slate200, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+  bars: { gap: 10, marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.slate100 },
+  semaforo: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 24, borderWidth: 1 },
+  semaforoPendiente: { backgroundColor: colors.indigo600, borderColor: colors.indigo600 },
+  semaforoHecho: { backgroundColor: colors.emerald50, borderColor: colors.emerald200 },
+  semaforoEmoji: { fontSize: 28 },
+  semaforoTitle: { fontSize: 14, fontWeight: '800', color: colors.white },
+  semaforoSub: { fontSize: 11, color: colors.indigo100, marginTop: 2 },
+  semaforoCta: { fontSize: 12, fontWeight: '800', color: colors.white, backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, overflow: 'hidden' },
+  semaforoCtaHecho: { color: colors.emerald700, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.emerald200 },
+  grid: { flexDirection: 'row', gap: 10 },
+  gridBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.slate200 },
+  gridIcon: { fontSize: 20, width: 38, height: 38, borderRadius: 12, textAlign: 'center', textAlignVertical: 'center', lineHeight: 38, overflow: 'hidden' },
+  gridTitle: { fontSize: 12, fontWeight: '800', color: colors.slate800 },
+  gridSub: { fontSize: 10, color: colors.slate500 },
+  alertBtn: { backgroundColor: colors.rose600, borderRadius: 20, paddingVertical: 16, alignItems: 'center', borderWidth: 1, borderColor: colors.rose500, elevation: 4 },
+  alertText: { color: colors.white, fontWeight: '800', fontSize: 14 },
+  alertCaption: { fontSize: 11, color: colors.slate400, textAlign: 'center', marginTop: -6 },
 });

@@ -14,6 +14,19 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 app.use(express.json());
 
+// Permite que la app móvil en modo web (`expo start --web`, puerto 8081) llame a la API durante el desarrollo.
+// En Android/iOS nativo no existe CORS, así que esto no afecta a la app instalada en el celular.
+const ORIGEN_EXPO_WEB = 'http://localhost:8081';
+app.use('/api', (req: Request, res: Response, next) => {
+  if (req.headers.origin === ORIGEN_EXPO_WEB) {
+    res.setHeader('Access-Control-Allow-Origin', ORIGEN_EXPO_WEB);
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+  }
+  next();
+});
+
 // Initialize Google GenAI with recommended telemetry header
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,

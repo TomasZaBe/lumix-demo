@@ -1,51 +1,70 @@
 /**
- * [PROYECTO 1: APP MÓVIL - Expo SDK 57]
+ * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/App.tsx
  *
- * Punto de entrada independiente para la app móvil de Estudiantes y Apoderados.
- * Maneja el flujo de Login por RUT y navegación hacia Estudiante o Apoderado.
+ * App Android/iOS de Lumix para Estudiantes y Apoderados.
+ * Al abrir recupera la sesión guardada y activa al estudiante correcto
+ * (el propio estudiante, o el pupilo si entró un apoderado) antes de mostrar su pantalla.
  */
 
-import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import LoginScreen from './src/screens/LoginScreen';
 import EstudianteHomeScreen from './src/screens/EstudianteHomeScreen';
 import ApoderadoHomeScreen from './src/screens/ApoderadoHomeScreen';
-import { MobileUser, authService } from './src/services/authService';
+import { authService, MobileUser } from './src/services/authService';
+import { mockService } from './src/services/mockService';
+import { cargarServidorGuardado } from './src/config';
+import { colors } from './src/theme';
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState<MobileUser | null>(authService.getUser());
+  const [cargando, setCargando] = useState(true);
+  const [user, setUser] = useState<MobileUser | null>(null);
+
+  // Activa en mockService la mascota del estudiante que corresponde a la sesión
+  const activarSesion = async (u: MobileUser) => {
+    const rut = authService.rutEstudianteDe(u);
+    if (rut) await mockService.setStudentByRut(rut);
+    setUser(u);
+  };
+
+  useEffect(() => {
+    (async () => {
+      await cargarServidorGuardado();
+      const session = await authService.restoreSession();
+      if (session) await activarSesion(session);
+      setCargando(false);
+    })();
+  }, []);
+
+  const logout = async () => {
+    await authService.logout();
+    setUser(null);
+  };
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="auto" />
-      {!currentUser ? (
-        <LoginScreen onLoginSuccess={setCurrentUser} />
-      ) : currentUser.rol === 'estudiante' ? (
-        <EstudianteHomeScreen
-          user={currentUser}
-          onLogout={() => {
-            authService.logout();
-            setCurrentUser(null);
-          }}
-        />
+    <SafeAreaProvider>
+      <StatusBar style={user ? 'dark' : 'light'} />
+      {cargando ? (
+        <View style={styles.loading}>
+          <Text style={styles.loadingEmoji}>🦛</Text>
+          <ActivityIndicator color={colors.white} />
+        </View>
+      ) : !user ? (
+        <LoginScreen onLogin={activarSesion} />
+      ) : user.rol === 'estudiante' ? (
+        // key: al cambiar de estudiante se crea una pantalla nueva con su propio estado
+        <EstudianteHomeScreen key={user.rut} onLogout={logout} />
       ) : (
-        <ApoderadoHomeScreen
-          user={currentUser}
-          onLogout={() => {
-            authService.logout();
-            setCurrentUser(null);
-          }}
-        />
+        <ApoderadoHomeScreen key={user.rut} user={user} onLogout={logout} />
       )}
-    </View>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#F8FAFC',
-  },
+  loading: { flex: 1, backgroundColor: colors.indigo700, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingEmoji: { fontSize: 48 },
 });
