@@ -1,0 +1,6 @@
+.expo/
+dist/
+web-build/
+# Carpetas nativas generadas por "expo prebuild" (se recrean al compilar el APK)
+android/
+ios/

@@ -1,25 +1,21 @@
 /**
- * [PROYECTO 1: APP MÓVIL - Expo SDK 57]
+ * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/src/screens/ApoderadoHomeScreen.tsx
  *
- * Pantalla principal del Apoderado en React Native:
- * - Visualización del estado general de bienestar del pupilo (Lucas Tapia)
- * - Resguardo de privacidad según Ley N° 21.430
- * - Cápsulas de crianza respetuosa y comunicados oficiales
+ * Pantalla del Apoderado:
+ * - Estado general de la mascota de SU pupilo (energía, ánimo, racha)
+ * - Resguardo de privacidad (Ley N° 21.430): no muestra el semáforo ni las notas privadas del estudiante
+ * - Cápsula de crianza y comunicados oficiales
  */
 
 import React from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  ScrollView,
-  SafeAreaView,
-  TouchableOpacity,
-} from 'react-native';
+import { StyleSheet, View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { mockService } from '../services/mockService';
 import { MobileUser } from '../services/authService';
 import { LumixPet } from '../components/LumixPet';
+import { ProgressBar } from '../components/ProgressBar';
+import { colors } from '../theme';
 
 interface Props {
   user: MobileUser;
@@ -27,85 +23,78 @@ interface Props {
 }
 
 export default function ApoderadoHomeScreen({ user, onLogout }: Props) {
-  const petState = mockService.getLumixState();
+  // mockService ya tiene activo al pupilo de este apoderado (ver App.tsx)
+  const pupilo = mockService.getStudent();
+  const pet = mockService.getLumixState();
   const comunicados = mockService.getComunicados();
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.welcome}>Bienvenida, {user.nombre}</Text>
-            <Text style={styles.role}>Portal Apoderado · Colegio Fénix</Text>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      <View style={styles.appBar}>
+        <View style={styles.userRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{user.nombre.charAt(0)}</Text>
           </View>
-          <TouchableOpacity onPress={onLogout} style={styles.logoutBtn}>
-            <Text style={styles.logoutText}>Salir</Text>
-          </TouchableOpacity>
+          <View style={{ flexShrink: 1 }}>
+            <Text style={styles.userName} numberOfLines={1}>
+              {user.nombre}
+            </Text>
+            <Text style={styles.userSub}>Apoderado/a · Colegio Fénix</Text>
+          </View>
         </View>
+        <TouchableOpacity onPress={onLogout} style={styles.logout}>
+          <Text style={styles.logoutText}>Salir</Text>
+        </TouchableOpacity>
+      </View>
 
-        {/* Ficha Pupilo */}
+      <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.pupilCard}>
-          <Text style={styles.pupilTag}>PUPILO ASIGNADO</Text>
-          <Text style={styles.pupilName}>{user.pupiloNombre || 'Lucas Tapia González'}</Text>
-          <Text style={styles.pupilCourse}>{user.pupiloCurso || '1° Medio A'} · Racha de {petState.streakDays} días</Text>
-        </View>
-
-        {/* Estado Mascota Lumix */}
-        <View style={styles.petCard}>
-          <Text style={styles.petTitle}>Mascota Lumix del Pupilo</Text>
-          <Text style={styles.petSub}>Nivel {petState.level} · {petState.title}</Text>
-
-          <View style={styles.petWrapper}>
-            <LumixPet
-              energy={petState.energy}
-              happiness={petState.happiness}
-              level={petState.level}
-              equippedItem={petState.equippedItem}
-              onAction={() => {}}
-            />
+          <View style={styles.rowBetween}>
+            <Text style={styles.pupilTag}>FICHA DEL PUPILO</Text>
+            <Text style={styles.pupilStreak}>🔥 {pet.streakDays} días seguidos</Text>
           </View>
-
-          <View style={styles.metricsBox}>
-            <View style={styles.metricRow}>
-              <Text style={styles.metricLabel}>⚡ Nivel de Energía:</Text>
-              <Text style={styles.metricVal}>{petState.energy}%</Text>
-            </View>
-            <View style={styles.barTrack}>
-              <View style={[styles.barFill, { width: `${petState.energy}%`, backgroundColor: '#10B981' }]} />
-            </View>
-
-            <View style={styles.metricRow}>
-              <Text style={styles.metricLabel}>💖 Ánimo Reportado:</Text>
-              <Text style={styles.metricVal}>{petState.happiness}%</Text>
-            </View>
-            <View style={styles.barTrack}>
-              <View style={[styles.barFill, { width: `${petState.happiness}%`, backgroundColor: '#F43F5E' }]} />
-            </View>
-          </View>
-
-          <Text style={styles.privacyNote}>
-            🛡️ Resguardo de Privacidad (Ley N° 21.430): Visualizas el estado de salud general sin invadir las notas privadas del menor.
+          <Text style={styles.pupilName}>{pupilo.nombre}</Text>
+          <Text style={styles.pupilCourse}>
+            {pupilo.curso} · RUT: {pupilo.rut}
           </Text>
         </View>
 
-        {/* Cápsula de Crianza */}
-        <View style={styles.capsuleCard}>
-          <Text style={styles.capsuleTag}>📖 CÁPSULA DE CRIANZA RESPETUOSA</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>🦛 Mascota Lumix de {pupilo.nombre.split(' ')[0]}</Text>
+          <Text style={styles.cardSub}>
+            {pet.title} · Nivel {pet.level}
+          </Text>
+          <LumixPet energy={pet.energy} happiness={pet.happiness} equippedItem={pet.equippedItem} size={150} />
+          <View style={{ gap: 10, marginTop: 8 }}>
+            <ProgressBar label="⚡ Energía & Autocuidado" value={`${pet.energy}%`} percent={pet.energy} color={colors.emerald500} labelColor={colors.emerald700} />
+            <ProgressBar label="💖 Ánimo Reportado" value={`${pet.happiness}%`} percent={pet.happiness} color={colors.rose500} labelColor={colors.rose600} />
+          </View>
+          <Text style={styles.privacy}>
+            🛡️ Resguardo de privacidad (Ley N° 21.430): se comparte el estado general de Lumix sin divulgar reflexiones íntimas
+            ni notas privadas del estudiante.
+          </Text>
+        </View>
+
+        <View style={styles.capsule}>
+          <Text style={styles.capsuleTag}>📖 CÁPSULA DE CRIANZA DEL MES · DUPLA PSICOSOCIAL</Text>
           <Text style={styles.capsuleTitle}>¿Cómo acompañar a un adolescente en época de pruebas?</Text>
           <Text style={styles.capsuleText}>
-            1. Valida el esfuerzo, no solo la calificación.{'\n'}
-            2. Fomenta pausas reales de 10 minutos cada 45 minutos de estudio.
+            1. Valida el esfuerzo, no solo la nota: en lugar de "¿cuánto te sacaste?", prueba con "¿cómo te sentiste preparando la
+            materia?".{'\n'}
+            2. Fomenta pausas reales: estudiar más de 2 horas sin descanso satura la atención. Invítalo a una pausa activa de 10
+            minutos para tomar agua.
           </Text>
         </View>
 
-        {/* Comunicados */}
-        <View style={styles.comunicadosCard}>
-          <Text style={styles.comunicadosTitle}>📢 Comunicados para Apoderados</Text>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>📢 Comunicados para Apoderados</Text>
+          <Text style={styles.cardSub}>Canal unidireccional oficial</Text>
           {comunicados.map((c) => (
-            <View key={c.id} style={styles.comunicadoItem}>
-              <Text style={styles.comunicadoDate}>{c.emisor} · {c.fecha}</Text>
-              <Text style={styles.comunicadoItemTitle}>{c.titulo}</Text>
+            <View key={c.id} style={styles.comunicado}>
+              <Text style={styles.comunicadoMeta}>
+                {c.emisor} · {c.fecha}
+              </Text>
+              <Text style={styles.comunicadoTitle}>{c.titulo}</Text>
               <Text style={styles.comunicadoText}>{c.mensaje}</Text>
             </View>
           ))}
@@ -116,36 +105,32 @@ export default function ApoderadoHomeScreen({ user, onLogout }: Props) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F1F5F9' },
-  container: { padding: 16 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  welcome: { fontSize: 16, fontWeight: '800', color: '#1E293B' },
-  role: { fontSize: 11, color: '#64748B' },
-  logoutBtn: { backgroundColor: '#E2E8F0', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10 },
-  logoutText: { fontSize: 11, fontWeight: '700', color: '#475569' },
-  pupilCard: { backgroundColor: '#1E3A8A', borderRadius: 20, padding: 16, marginBottom: 14 },
-  pupilTag: { fontSize: 9, fontWeight: '800', color: '#93C5FD', letterSpacing: 0.8 },
-  pupilName: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', marginTop: 2 },
-  pupilCourse: { fontSize: 11, color: '#DBEAFE', marginTop: 2 },
-  petCard: { backgroundColor: '#FFFFFF', borderRadius: 24, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#E2E8F0' },
-  petTitle: { fontSize: 13, fontWeight: '800', color: '#1E293B' },
-  petSub: { fontSize: 11, color: '#6366F1', fontWeight: '700', marginTop: 2 },
-  petWrapper: { alignItems: 'center', marginVertical: 8 },
-  metricsBox: { marginTop: 8 },
-  metricRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  metricLabel: { fontSize: 11, fontWeight: '700', color: '#334155' },
-  metricVal: { fontSize: 11, fontWeight: '800', color: '#0F172A' },
-  barTrack: { height: 6, backgroundColor: '#F1F5F9', borderRadius: 3, marginBottom: 10, overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: 3 },
-  privacyNote: { fontSize: 10, color: '#64748B', lineHeight: 14, backgroundColor: '#F8FAFC', padding: 10, borderRadius: 12, marginTop: 4 },
-  capsuleCard: { backgroundColor: '#FFFBEB', borderRadius: 20, padding: 16, marginBottom: 14, borderWidth: 1, borderColor: '#FDE68A' },
-  capsuleTag: { fontSize: 9, fontWeight: '800', color: '#92400E', letterSpacing: 0.8, marginBottom: 4 },
-  capsuleTitle: { fontSize: 12, fontWeight: '800', color: '#78350F', marginBottom: 6 },
-  capsuleText: { fontSize: 11, color: '#92400E', lineHeight: 16 },
-  comunicadosCard: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#E2E8F0' },
-  comunicadosTitle: { fontSize: 13, fontWeight: '800', color: '#1E293B', marginBottom: 10 },
-  comunicadoItem: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9', paddingBottom: 8, marginBottom: 8 },
-  comunicadoDate: { fontSize: 9, color: '#6366F1', fontWeight: '700' },
-  comunicadoItemTitle: { fontSize: 11, fontWeight: '700', color: '#1E293B', marginTop: 2 },
-  comunicadoText: { fontSize: 10, color: '#64748B', marginTop: 2 },
+  safe: { flex: 1, backgroundColor: colors.slate100 },
+  appBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.slate200 },
+  userRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#2563EB', alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: colors.white, fontWeight: '800', fontSize: 14 },
+  userName: { fontSize: 13, fontWeight: '800', color: colors.slate800 },
+  userSub: { fontSize: 11, color: '#1D4ED8', fontWeight: '600' },
+  logout: { backgroundColor: colors.slate100, borderWidth: 1, borderColor: colors.slate200, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
+  logoutText: { fontSize: 12, fontWeight: '700', color: colors.slate600 },
+  content: { padding: 16, gap: 14, paddingBottom: 32 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  pupilCard: { backgroundColor: '#1E3A8A', borderRadius: 24, padding: 16, gap: 4 },
+  pupilTag: { fontSize: 10, fontWeight: '800', color: '#BFDBFE', letterSpacing: 0.8 },
+  pupilStreak: { fontSize: 11, fontWeight: '800', color: '#FCD34D' },
+  pupilName: { fontSize: 18, fontWeight: '800', color: colors.white, marginTop: 4 },
+  pupilCourse: { fontSize: 12, color: '#DBEAFE' },
+  card: { backgroundColor: colors.white, borderRadius: 24, padding: 16, borderWidth: 1, borderColor: colors.slate200, gap: 4 },
+  cardTitle: { fontSize: 14, fontWeight: '800', color: colors.slate800 },
+  cardSub: { fontSize: 11, color: colors.indigo500, fontWeight: '700', marginBottom: 4 },
+  privacy: { fontSize: 11, color: colors.slate500, lineHeight: 16, backgroundColor: colors.slate50, padding: 10, borderRadius: 12, marginTop: 10, overflow: 'hidden' },
+  capsule: { backgroundColor: colors.amber50, borderRadius: 24, padding: 16, borderWidth: 1, borderColor: colors.amber200, gap: 6 },
+  capsuleTag: { fontSize: 10, fontWeight: '800', color: colors.amber700, letterSpacing: 0.6 },
+  capsuleTitle: { fontSize: 13, fontWeight: '800', color: colors.amber900 },
+  capsuleText: { fontSize: 12, color: colors.amber900, lineHeight: 18 },
+  comunicado: { borderTopWidth: 1, borderTopColor: colors.slate100, paddingTop: 10, marginTop: 6 },
+  comunicadoMeta: { fontSize: 10, color: colors.indigo600, fontWeight: '700' },
+  comunicadoTitle: { fontSize: 13, fontWeight: '800', color: colors.slate800, marginTop: 2 },
+  comunicadoText: { fontSize: 12, color: colors.slate600, marginTop: 2, lineHeight: 17 },
 });

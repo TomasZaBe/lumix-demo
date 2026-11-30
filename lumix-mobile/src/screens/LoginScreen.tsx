@@ -1,152 +1,109 @@
 /**
- * [FRONT-END MÓVIL - Expo/React Native]
+ * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/src/screens/LoginScreen.tsx
- * Versión: Expo SDK 57
  *
- * Pantalla de Login en React Native para Estudiantes y Apoderados:
- * - Autenticación por RUT chileno sin requerir correo a menores de edad (Ley N° 21.430)
- * - Padrón escolar oficial del Colegio Fénix
+ * Login por RUT para Estudiantes y Apoderados (sin pedir correo a menores, Ley N° 21.430).
  */
 
 import React, { useState } from 'react';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  SafeAreaView,
-  StatusBar,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
-import { authService } from '../services/authService';
+import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { authService, ACCESOS_DEMO, MobileUser } from '../services/authService';
+import { ServidorConfig } from '../components/ServidorConfig';
+import { colors } from '../theme';
 
-export default function LoginScreen({ navigation, onLogin }: any) {
-  const [tab, setTab] = useState<'estudiante' | 'apoderado'>('estudiante');
+interface Props {
+  onLogin: (user: MobileUser) => void;
+}
+
+export default function LoginScreen({ onLogin }: Props) {
+  const [tipo, setTipo] = useState<'estudiante' | 'apoderado'>('estudiante');
   const [rut, setRut] = useState('');
-  const [secret, setSecret] = useState('');
+  const [secreto, setSecreto] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const handleLogin = (customRut?: string, customSecret?: string, customTab?: 'estudiante' | 'apoderado') => {
-    const targetRut = customRut || rut;
-    const targetSecret = customSecret || secret;
-    const targetTab = customTab || tab;
-
-    if (!targetRut.trim()) {
+  const ingresar = (r = rut, s = secreto, t = tipo) => {
+    if (!r.trim()) {
       setError('Por favor, ingresa tu RUT.');
       return;
     }
+    const res = authService.loginMobile(r, s, t);
+    if (res.success) onLogin(res.user);
+    else setError(res.error);
+  };
 
-    const res = authService.loginMobile(targetRut, targetSecret, targetTab);
-    if (res.success && res.user) {
-      if (onLogin) onLogin(res.user);
-      if (navigation) {
-        navigation.replace(res.user.rol === 'estudiante' ? 'HomeEstudiante' : 'HomeApoderado');
-      }
-    } else {
-      setError(res.error || 'Credenciales incorrectas.');
-    }
+  const cambiarTipo = (t: 'estudiante' | 'apoderado') => {
+    setTipo(t);
+    setSecreto('');
+    setError(null);
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
-      >
-        <ScrollView contentContainerStyle={styles.scroll}>
-          {/* Logo y Encabezado */}
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <View style={styles.mascotBadge}>
-              <Text style={styles.mascotEmoji}>🦛</Text>
+            <View style={styles.badge}>
+              <Text style={styles.badgeEmoji}>🦛</Text>
             </View>
             <Text style={styles.title}>Lumix Convivencia</Text>
             <Text style={styles.subtitle}>Colegio Fénix · App Móvil</Text>
 
-            {/* Selector Estudiante / Apoderado */}
-            <View style={styles.tabContainer}>
-              <TouchableOpacity
-                style={[styles.tabBtn, tab === 'estudiante' && styles.tabBtnActive]}
-                onPress={() => {
-                  setTab('estudiante');
-                  setError(null);
-                }}
-              >
-                <Text style={[styles.tabText, tab === 'estudiante' && styles.tabTextActive]}>
-                  Estudiante
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.tabBtn, tab === 'apoderado' && styles.tabBtnActive]}
-                onPress={() => {
-                  setTab('apoderado');
-                  setError(null);
-                }}
-              >
-                <Text style={[styles.tabText, tab === 'apoderado' && styles.tabTextActive]}>
-                  Apoderado
-                </Text>
-              </TouchableOpacity>
+            <View style={styles.tabs}>
+              {(['estudiante', 'apoderado'] as const).map((t) => (
+                <TouchableOpacity key={t} style={[styles.tab, tipo === t && styles.tabActive]} onPress={() => cambiarTipo(t)}>
+                  <Text style={[styles.tabText, tipo === t && styles.tabTextActive]}>{t === 'estudiante' ? 'Estudiante' : 'Apoderado'}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           </View>
 
-          {/* Formulario */}
           <View style={styles.card}>
-            <Text style={styles.inputLabel}>
-              {tab === 'estudiante' ? 'RUT del Estudiante:' : 'RUT del Apoderado:'}
-            </Text>
+            <Text style={styles.label}>{tipo === 'estudiante' ? 'RUT del Estudiante:' : 'RUT del Apoderado:'}</Text>
             <TextInput
               style={styles.input}
               placeholder="Ej: 21.849.201-4"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.slate400}
               value={rut}
               onChangeText={setRut}
               autoCapitalize="characters"
+              autoCorrect={false}
             />
 
-            <Text style={styles.inputLabel}>
-              {tab === 'estudiante' ? 'PIN de 4 dígitos (Demo: 1234):' : 'Contraseña (Demo: fenix2026):'}
-            </Text>
+            <Text style={styles.label}>{tipo === 'estudiante' ? 'PIN de 4 dígitos (Demo: 1234):' : 'Contraseña (Demo: fenix2026):'}</Text>
             <TextInput
               style={styles.input}
-              placeholder={tab === 'estudiante' ? '••••' : '••••••••'}
-              placeholderTextColor="#94A3B8"
+              placeholder={tipo === 'estudiante' ? '••••' : '••••••••'}
+              placeholderTextColor={colors.slate400}
               secureTextEntry
-              value={secret}
-              onChangeText={setSecret}
+              value={secreto}
+              onChangeText={setSecreto}
+              keyboardType={tipo === 'estudiante' ? 'number-pad' : 'default'}
+              onSubmitEditing={() => ingresar()}
             />
 
-            {error && <Text style={styles.errorText}>{error}</Text>}
+            {error && <Text style={styles.error}>{error}</Text>}
 
-            <TouchableOpacity style={styles.submitBtn} onPress={() => handleLogin()}>
-              <Text style={styles.submitBtnText}>Ingresar</Text>
+            <TouchableOpacity style={styles.submit} onPress={() => ingresar()}>
+              <Text style={styles.submitText}>Ingresar a la App</Text>
             </TouchableOpacity>
 
-            {/* Accesos Demo */}
-            <View style={styles.demoSection}>
-              <Text style={styles.demoHeader}>Accesos Demo (1 toque):</Text>
-              <TouchableOpacity
-                style={styles.demoBtn}
-                onPress={() => handleLogin('21.849.201-4', '1234', 'estudiante')}
-              >
-                <Text style={styles.demoBtnText}>🧑‍🎓 Lucas Tapia (Estudiante 1° Medio A)</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.demoBtn}
-                onPress={() => handleLogin('14.821.903-5', 'fenix2026', 'apoderado')}
-              >
-                <Text style={styles.demoBtnText}>👩‍👦 Marcela González (Apoderada)</Text>
-              </TouchableOpacity>
+            <View style={styles.demo}>
+              <Text style={styles.demoHeader}>ACCESOS DEMO (1 TOQUE)</Text>
+              {ACCESOS_DEMO.map((a) => (
+                <TouchableOpacity key={a.rut} style={styles.demoBtn} onPress={() => ingresar(a.rut, a.secreto, a.tipo)}>
+                  <Text style={styles.demoText}>{a.etiqueta}</Text>
+                  <Text style={styles.demoArrow}>Entrar →</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           </View>
 
-          <Text style={styles.legalNotice}>
+          <Text style={styles.legal}>
             Resguardo de datos conforme a la Ley N° 19.628 y Ley N° 21.430. Sin correo requerido para menores.
           </Text>
+
+          <ServidorConfig />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -154,28 +111,28 @@ export default function LoginScreen({ navigation, onLogin }: any) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#4338CA' },
-  container: { flex: 1 },
-  scroll: { padding: 20, alignItems: 'center', justifyContent: 'center' },
-  header: { alignItems: 'center', marginBottom: 20 },
-  mascotBadge: { width: 70, height: 70, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  mascotEmoji: { fontSize: 36 },
-  title: { fontSize: 22, fontWeight: '800', color: '#FFFFFF' },
-  subtitle: { fontSize: 12, color: '#C7D2FE', marginTop: 2 },
-  tabContainer: { flexDirection: 'row', backgroundColor: '#312E81', borderRadius: 16, padding: 4, marginTop: 16, width: '100%', maxWidth: 300 },
-  tabBtn: { flex: 1, paddingVertical: 8, borderRadius: 12, alignItems: 'center' },
-  tabBtnActive: { backgroundColor: '#FFFFFF' },
-  tabText: { fontSize: 12, fontWeight: '700', color: '#C7D2FE' },
-  tabTextActive: { color: '#312E81' },
-  card: { backgroundColor: '#FFFFFF', width: '100%', maxWidth: 360, borderRadius: 28, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 6 },
-  inputLabel: { fontSize: 11, fontWeight: '700', color: '#334155', marginBottom: 4 },
-  input: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: '#0F172A', marginBottom: 12 },
-  submitBtn: { backgroundColor: '#4F46E5', borderRadius: 16, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
-  submitBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
-  errorText: { color: '#E11D48', fontSize: 11, fontWeight: '600', marginBottom: 8, textAlign: 'center' },
-  demoSection: { marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#F1F5F9' },
-  demoHeader: { fontSize: 10, fontWeight: '700', color: '#64748B', textTransform: 'uppercase', marginBottom: 6 },
-  demoBtn: { backgroundColor: '#EEF2FF', padding: 8, borderRadius: 10, marginBottom: 6 },
-  demoBtnText: { fontSize: 11, color: '#3730A3', fontWeight: '600' },
-  legalNotice: { fontSize: 10, color: '#C7D2FE', textAlign: 'center', marginTop: 16, lineHeight: 14, maxWidth: 320 },
+  safe: { flex: 1, backgroundColor: colors.indigo700 },
+  scroll: { flexGrow: 1, padding: 20, alignItems: 'center', justifyContent: 'center' },
+  header: { alignItems: 'center', marginBottom: 20, width: '100%' },
+  badge: { width: 72, height: 72, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  badgeEmoji: { fontSize: 38 },
+  title: { fontSize: 24, fontWeight: '800', color: colors.white },
+  subtitle: { fontSize: 13, color: colors.indigo200, marginTop: 2 },
+  tabs: { flexDirection: 'row', backgroundColor: colors.indigo900, borderRadius: 16, padding: 4, marginTop: 16, width: '100%', maxWidth: 320 },
+  tab: { flex: 1, paddingVertical: 9, borderRadius: 12, alignItems: 'center' },
+  tabActive: { backgroundColor: colors.white },
+  tabText: { fontSize: 13, fontWeight: '700', color: colors.indigo200 },
+  tabTextActive: { color: colors.indigo900 },
+  card: { backgroundColor: colors.white, width: '100%', maxWidth: 380, borderRadius: 28, padding: 20, elevation: 6 },
+  label: { fontSize: 12, fontWeight: '700', color: colors.slate700, marginBottom: 6 },
+  input: { backgroundColor: colors.slate50, borderWidth: 1, borderColor: colors.slate200, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14, color: colors.slate900, marginBottom: 14 },
+  error: { color: colors.rose600, fontSize: 12, fontWeight: '600', marginBottom: 10, textAlign: 'center' },
+  submit: { backgroundColor: colors.indigo600, borderRadius: 16, paddingVertical: 15, alignItems: 'center' },
+  submitText: { color: colors.white, fontWeight: '800', fontSize: 14 },
+  demo: { marginTop: 18, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.slate100, gap: 6 },
+  demoHeader: { fontSize: 10, fontWeight: '800', color: colors.slate500, letterSpacing: 0.6, marginBottom: 2 },
+  demoBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: colors.indigo50, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12 },
+  demoText: { fontSize: 12, color: colors.indigo900, fontWeight: '600', flexShrink: 1 },
+  demoArrow: { fontSize: 11, color: colors.indigo600, fontWeight: '800' },
+  legal: { fontSize: 11, color: colors.indigo200, textAlign: 'center', marginTop: 16, lineHeight: 15, maxWidth: 320 },
 });

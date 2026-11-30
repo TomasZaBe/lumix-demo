@@ -1,13 +1,24 @@
 /**
- * [PROYECTO 1: APP MÓVIL - Expo SDK 57]
+ * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/src/services/mockService.ts
  *
- * Servicio de simulación con datos locales para el cliente React Native:
- * - Control de estado de la mascota Lumix (Energía, Ánimo, XP, Nivel, Monedas)
- * - Registro del semáforo diario (< 45s SLA)
- * - Emisión de tickets de alerta (< 2s SLA)
+ * Estado de la demo en el celular (equivalente a src/services/mockService.ts de la demo web):
+ * - Mascota Lumix por estudiante (Energía, Ánimo, XP, Nivel, Monedas), guardada bajo su RUT
+ * - Semáforo diario: se puede editar en el día; racha y recompensas cuentan una vez por día
+ * - Tienda de accesorios por estudiante
  * - Comunicados unidireccionales
+ * - Tickets de alerta y chat con Lumix: se envían al servidor (server.ts)
  */
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fetchConTimeout } from '../config';
+
+export interface StudentProfile {
+  rut: string;
+  nombre: string;
+  curso: string;
+  apoderadoNombre: string;
+}
 
 export interface LumixState {
   energy: number;
@@ -18,96 +29,337 @@ export interface LumixState {
   title: string;
   coins: number;
   equippedItem: string | null;
-  streakDays: number;
   lastSemaforo: string | null;
+  streakDays: number;
 }
 
-export interface ComunicadoItem {
+export type NivelSemaforo = 'verde' | 'amarillo' | 'rojo';
+export type AccionLumix = 'feed' | 'pet' | 'hydrate' | 'breathe';
+
+export interface AlertTicket {
+  id: string;
+  estudianteNombre: string;
+  curso: string;
+  prioridad: string;
+  motivo: string;
+}
+
+export interface Comunicado {
   id: string;
   emisor: string;
+  cargo: string;
   titulo: string;
   mensaje: string;
   fecha: string;
+  tipo: 'general' | 'curso' | 'urgente' | 'convivencia';
+  leido: boolean;
 }
 
-class MobileMockService {
-  private state: LumixState = {
-    energy: 85,
-    happiness: 90,
-    xp: 140,
-    xpMax: 200,
-    level: 3,
-    title: 'Amigo Confiable',
-    coins: 65,
-    equippedItem: 'bufanda_fenix',
-    streakDays: 4,
-    lastSemaforo: null,
-  };
+export interface StoreItem {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  precio: number;
+  icono: string;
+  desbloqueado: boolean;
+  equipado: boolean;
+}
 
-  private comunicados: ComunicadoItem[] = [
-    {
-      id: 'com-1',
-      emisor: 'Convivencia Escolar',
-      titulo: '🌟 ¡Bienvenidos a Lumix!',
-      mensaje: 'Recuerda responder tu semáforo de ánimo cada mañana en menos de 45 segundos.',
-      fecha: 'Hoy, 08:30 hrs',
-    },
-    {
-      id: 'com-2',
-      emisor: 'Prof. Lorena Castro',
-      titulo: '📅 Jornada de Pausa Activa',
-      mensaje: 'Este jueves tendremos un taller de respiración 4-7-8 en orientación.',
-      fecha: 'Ayer, 16:45 hrs',
-    },
-  ];
+const COLEGIO = 'Colegio Fénix - Valparaíso';
+
+export const PADRON_ESCOLAR: StudentProfile[] = [
+  { rut: '21.849.201-4', nombre: 'Lucas Tapia González', curso: '1° Medio A', apoderadoNombre: 'Marcela González Silva' },
+  { rut: '21.482.901-3', nombre: 'Constanza Morales Araya', curso: '1° Medio B', apoderadoNombre: 'Rodrigo Morales Peña' },
+  { rut: '22.091.314-K', nombre: 'Sebastián Valenzuela Díaz', curso: '8° Básico A', apoderadoNombre: 'Claudia Díaz Ruiz' },
+];
+
+const INITIAL_LUMIX_STATE: LumixState = {
+  energy: 85,
+  happiness: 90,
+  xp: 140,
+  xpMax: 200,
+  level: 3,
+  title: 'Amigo Confiable',
+  coins: 65,
+  equippedItem: 'bufanda_fenix',
+  lastSemaforo: null,
+  streakDays: 4,
+};
+
+const STORE_ITEMS: StoreItem[] = [
+  { id: 'bufanda_fenix', nombre: 'Bufanda Colegio Fénix', descripcion: 'Bufanda institucional con los colores azul y dorado del colegio.', precio: 20, icono: '🧣', desbloqueado: true, equipado: true },
+  { id: 'gorro_graduacion', nombre: 'Birrete de Graduación', descripcion: 'Para celebrar tus avances socioemocionales.', precio: 40, icono: '🎓', desbloqueado: true, equipado: false },
+  { id: 'lentes_sol', nombre: 'Lentes Chill', descripcion: 'Para mantener la calma y el estilo ante cualquier desafío.', precio: 35, icono: '🕶️', desbloqueado: false, equipado: false },
+  { id: 'capa_heroe', nombre: 'Capa de Superhéroe', descripcion: 'Pedir ayuda y cuidar a los demás es de verdaderos héroes.', precio: 60, icono: '🦸', desbloqueado: false, equipado: false },
+  { id: 'aureola_zen', nombre: 'Aureola Zen', descripcion: 'Tranquilidad lograda con la respiración 4-7-8.', precio: 50, icono: '✨', desbloqueado: false, equipado: false },
+];
+
+const COMUNICADOS_INICIALES: Comunicado[] = [
+  {
+    id: 'COM-001',
+    emisor: 'Equipo de Convivencia Escolar',
+    cargo: 'Dupla Psicosocial',
+    titulo: '🌟 ¡Bienvenido a Lumix en el Colegio Fénix!',
+    mensaje: 'Tu mascota Lumix te acompañará cada día. Recuerda responder tu semáforo de ánimo cada mañana en menos de 45 segundos. Si algún día sientes angustia, pulsa el botón rojo de alerta.',
+    fecha: 'Hoy, 08:30 hrs',
+    tipo: 'convivencia',
+    leido: true,
+  },
+  {
+    id: 'COM-002',
+    emisor: 'Prof. Lorena Castro',
+    cargo: 'Profesora Jefa 1° Medio A',
+    titulo: '📅 Jornada de Reflexión y Pausa Activa',
+    mensaje: 'Estimado curso: este jueves realizaremos un taller de técnicas de estudio y manejo de estrés con Lumix durante la hora de orientación. ¡Buen inicio de semana a todos!',
+    fecha: 'Ayer, 16:45 hrs',
+    tipo: 'curso',
+    leido: false,
+  },
+  {
+    id: 'COM-003',
+    emisor: 'Dirección Colegio Fénix',
+    cargo: 'Equipo Directivo',
+    titulo: '📢 Protocolo de Cuidado y Canales Oficiales',
+    mensaje: 'Recordamos que esta plataforma es unidireccional para resguardar la privacidad de nuestros 600 estudiantes conforme a la Ley N° 19.628 y N° 21.430. Líneas directas en el menú de ayuda.',
+    fecha: 'Hace 3 días',
+    tipo: 'general',
+    leido: true,
+  },
+];
+
+export const LINEAS_EMERGENCIA_CHILE = [
+  { nombre: 'Salud Responde (MINSAL)', numero: '600 360 7777', descripcion: 'Atención médica y psicológica gratuita 24/7.' },
+  { nombre: 'Línea Libre (Fundación Para la Confianza)', numero: '1515', descripcion: 'Atención psicológica confidencial para niños, niñas y adolescentes.' },
+  { nombre: 'Fono Infancia', numero: '800 200 818', descripcion: 'Apoyo profesional para familias y cuidadores.' },
+  { nombre: 'Fono Familia Carabineros', numero: '149', descripcion: 'Emergencias por vulneración o violencia intrafamiliar.' },
+];
+
+const TITULOS = [
+  'Principiante Feliz',
+  'Compañero Atento',
+  'Amigo Confiable',
+  'Guardián de la Calma',
+  'Maestro de la Convivencia',
+  'Embajador Fénix',
+];
+
+// Fecha local (sin hora) para comparar días del semáforo
+const diaLocal = (fecha: Date) => `${fecha.getFullYear()}-${fecha.getMonth()}-${fecha.getDate()}`;
+
+export function semaforoRespondidoHoy(state: LumixState): boolean {
+  return state.lastSemaforo !== null && diaLocal(new Date(state.lastSemaforo)) === diaLocal(new Date());
+}
+
+function fueAyer(iso: string): boolean {
+  const ayer = new Date();
+  ayer.setDate(ayer.getDate() - 1);
+  return diaLocal(new Date(iso)) === diaLocal(ayer);
+}
+
+// Mismas señales de riesgo que usa el servidor; se aplican aquí si el servidor no responde
+export function detectarCrisis(mensaje: string): boolean {
+  const m = mensaje.toLowerCase();
+  return ['suicid', 'morir', 'matar', 'cortar', 'nadie me quiere', 'no aguanto mas', 'no aguanto más'].some((s) =>
+    m.includes(s)
+  );
+}
+
+const copiarTienda = (): StoreItem[] => STORE_ITEMS.map((item) => ({ ...item }));
+
+class MobileMockService {
+  private student: StudentProfile = PADRON_ESCOLAR[0];
+  private state: LumixState = { ...INITIAL_LUMIX_STATE };
+  private storeItems: StoreItem[] = copiarTienda();
+  private comunicados: Comunicado[] = COMUNICADOS_INICIALES.map((c) => ({ ...c }));
+  private historialSemaforo: Array<{ nivel: NivelSemaforo; subemocion: string; nota?: string; timestamp: string }> = [];
+
+  private keys() {
+    return { pet: `lumix_pet_state_${this.student.rut}`, store: `lumix_store_items_${this.student.rut}` };
+  }
+
+  // Activa al estudiante y carga su mascota y tienda guardadas en el dispositivo
+  async setStudentByRut(rut: string): Promise<boolean> {
+    const found = PADRON_ESCOLAR.find((s) => s.rut === rut);
+    if (!found) return false;
+    this.student = found;
+    this.state = { ...INITIAL_LUMIX_STATE };
+    this.storeItems = copiarTienda();
+    try {
+      const keys = this.keys();
+      const [pet, store] = await Promise.all([AsyncStorage.getItem(keys.pet), AsyncStorage.getItem(keys.store)]);
+      if (pet) this.state = JSON.parse(pet);
+      if (store) this.storeItems = JSON.parse(store);
+    } catch {
+      // sin almacenamiento: se usa el estado inicial en memoria
+    }
+    return true;
+  }
+
+  private save() {
+    const keys = this.keys();
+    AsyncStorage.multiSet([
+      [keys.pet, JSON.stringify(this.state)],
+      [keys.store, JSON.stringify(this.storeItems)],
+    ]).catch(() => {});
+  }
+
+  getStudent(): StudentProfile {
+    return this.student;
+  }
 
   getLumixState(): LumixState {
     return { ...this.state };
   }
 
-  interactWithLumix(action: 'feed' | 'pet' | 'hydrate' | 'breathe') {
-    if (action === 'feed') {
-      this.state.energy = Math.min(100, this.state.energy + 15);
-      this.state.happiness = Math.min(100, this.state.happiness + 5);
-      this.state.xp += 10;
-      this.state.coins += 3;
-    } else if (action === 'pet') {
-      this.state.happiness = Math.min(100, this.state.happiness + 12);
-      this.state.xp += 8;
-      this.state.coins += 2;
-    } else if (action === 'hydrate') {
+  private addXp(amount: number) {
+    this.state.xp += amount;
+    while (this.state.xp >= this.state.xpMax) {
+      this.state.xp -= this.state.xpMax;
+      this.state.level += 1;
+      this.state.xpMax = Math.round(this.state.xpMax * 1.3);
+      this.state.coins += 15; // bonus por subir de nivel
+      this.state.title = TITULOS[Math.min(TITULOS.length - 1, this.state.level - 1)];
+    }
+  }
+
+  interactWithLumix(action: AccionLumix): { state: LumixState; message: string } {
+    const efectos: Record<AccionLumix, { energy: number; happiness: number; xp: number; coins: number; message: string }> = {
+      feed: { energy: 15, happiness: 5, xp: 10, coins: 3, message: '¡Ñam ñam! Lumix disfrutó su colación saludable (+15 Energía).' },
+      pet: { energy: 0, happiness: 12, xp: 8, coins: 2, message: '¡A Lumix le encanta tu compañía y cariño! (+12 Ánimo).' },
+      hydrate: { energy: 10, happiness: 0, xp: 6, coins: 2, message: '¡Agüita fresca para el cuerpo y la mente! (+10 Energía).' },
+      breathe: { energy: 10, happiness: 20, xp: 25, coins: 5, message: '¡Excelente pausa de calma consciente con Lumix! (+20 Ánimo).' },
+    };
+    const e = efectos[action];
+    this.state.energy = Math.min(100, this.state.energy + e.energy);
+    this.state.happiness = Math.min(100, this.state.happiness + e.happiness);
+    this.addXp(e.xp);
+    this.state.coins += e.coins;
+    this.save();
+    return { state: this.getLumixState(), message: e.message };
+  }
+
+  // Devuelve true si este registro dio recompensas (primer check-in del día)
+  registerSemaforo(nivel: NivelSemaforo, subemocion: string, nota?: string): boolean {
+    // El registro es privado del estudiante: queda solo en este dispositivo (no se envía a la Dupla)
+    this.historialSemaforo.unshift({ nivel, subemocion, nota, timestamp: new Date().toISOString() });
+    const primeraVezHoy = !semaforoRespondidoHoy(this.state);
+    if (primeraVezHoy) {
+      const anterior = this.state.lastSemaforo;
+      this.state.streakDays = !anterior || fueAyer(anterior) ? this.state.streakDays + 1 : 1;
+      this.state.happiness = Math.min(100, this.state.happiness + 15);
       this.state.energy = Math.min(100, this.state.energy + 10);
-      this.state.xp += 6;
-      this.state.coins += 2;
-    } else if (action === 'breathe') {
-      this.state.happiness = Math.min(100, this.state.happiness + 20);
-      this.state.energy = Math.min(100, this.state.energy + 10);
-      this.state.xp += 25;
+      this.addXp(25);
       this.state.coins += 5;
     }
-    return { state: { ...this.state } };
-  }
-
-  registerSemaforo(nivel: 'verde' | 'amarillo' | 'rojo', subemocion: string) {
     this.state.lastSemaforo = new Date().toISOString();
-    this.state.streakDays += 1;
-    this.state.happiness = Math.min(100, this.state.happiness + 15);
-    this.state.xp += 25;
-    this.state.coins += 5;
-    return { state: { ...this.state } };
+    this.save();
+    return primeraVezHoy;
   }
 
-  async emitAlertTicket(motivo: string) {
+  getStoreItems(): StoreItem[] {
+    return this.storeItems.map((i) => ({ ...i }));
+  }
+
+  buyOrEquipItem(itemId: string): { success: boolean; message: string; state: LumixState } {
+    const item = this.storeItems.find((i) => i.id === itemId);
+    if (!item) return { success: false, message: 'Accesorio no encontrado', state: this.getLumixState() };
+
+    if (!item.desbloqueado) {
+      if (this.state.coins < item.precio) {
+        return {
+          success: false,
+          message: `Necesitas ${item.precio} monedas Lumix. Tienes ${this.state.coins}.`,
+          state: this.getLumixState(),
+        };
+      }
+      this.state.coins -= item.precio;
+      item.desbloqueado = true;
+    }
+
+    if (this.state.equippedItem === itemId) {
+      this.state.equippedItem = null;
+      item.equipado = false;
+    } else {
+      this.storeItems.forEach((i) => (i.equipado = false));
+      this.state.equippedItem = itemId;
+      item.equipado = true;
+    }
+
+    this.save();
     return {
-      id: 'TCK-2026-' + Math.floor(100 + Math.random() * 900),
-      timestamp: new Date().toISOString(),
-      motivo,
-      estado: 'Pendiente',
+      success: true,
+      message: item.equipado ? `¡Has equipado ${item.nombre}!` : `Has desequipado ${item.nombre}.`,
+      state: this.getLumixState(),
     };
   }
 
-  getComunicados(): ComunicadoItem[] {
-    return [...this.comunicados];
+  getComunicados(): Comunicado[] {
+    return this.comunicados.map((c) => ({ ...c }));
+  }
+
+  markComunicadoAsRead(id: string) {
+    const found = this.comunicados.find((c) => c.id === id);
+    if (found) found.leido = true;
+  }
+
+  // Envía el ticket a la Dupla Psicosocial. Si el servidor no responde, lanza un error:
+  // la app nunca debe mostrar una alerta como enviada si no llegó.
+  async emitAlertTicket(motivo: string): Promise<AlertTicket> {
+    const response = await fetchConTimeout('/api/tickets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        estudianteRut: this.student.rut,
+        estudianteNombre: this.student.nombre,
+        curso: this.student.curso,
+        motivo,
+        subemocion: 'Alerta Socioemocional',
+        nivelSemaforo: 'rojo',
+        prioridad: 'Crítica',
+      }),
+    });
+    if (!response.ok) throw new Error(`El servidor respondió ${response.status}`);
+    const data = await response.json();
+    if (!data.ticket) throw new Error('Respuesta sin ticket');
+    return data.ticket as AlertTicket;
+  }
+
+  // Chat con Lumix (Gemini en el servidor). Si el servidor no responde, contesta localmente
+  // y mantiene la sugerencia del Botón de Alerta cuando el mensaje tiene señales de riesgo.
+  async chat(
+    message: string,
+    history: Array<{ sender: 'user' | 'lumix'; text: string }>
+  ): Promise<{ reply: string; suggestAlert: boolean }> {
+    try {
+      const response = await fetchConTimeout(
+        '/api/lumix/chat',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message,
+            history,
+            petState: { energy: this.state.energy, happiness: this.state.happiness, level: this.state.level },
+          }),
+        },
+        20000
+      );
+      const data = await response.json();
+      return {
+        reply: data.reply || 'Estoy aquí contigo. Respira hondo y tómate tu tiempo.',
+        suggestAlert: Boolean(data.suggestAlert) || detectarCrisis(message),
+      };
+    } catch {
+      return {
+        reply:
+          'Te escucho con todo mi corazón 🦛. Ahora no logro conectarme, pero recuerda que no tienes que cargar con todo tú solo. Respira profundo, toma un vasito de agua, y si necesitas apoyo usa el botón de alerta o llama a Línea Libre (1515).',
+        suggestAlert: detectarCrisis(message),
+      };
+    }
+  }
+
+  get colegio() {
+    return COLEGIO;
   }
 }
 
