@@ -26,7 +26,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { LumixAvatar } from './LumixAvatar';
-import { mockService, LumixState, StudentProfile } from '../services/mockService';
+import { mockService, LumixState, StudentProfile, semaforoRespondidoHoy } from '../services/mockService';
 
 interface StudentMobileViewProps {
   onOpenSemaforo: () => void;
@@ -62,7 +62,7 @@ export const StudentMobileView: React.FC<StudentMobileViewProps> = ({
   };
 
   // Check if semaforo was answered today
-  const hasAnsweredSemaforoToday = Boolean(lumixState.lastSemaforo);
+  const hasAnsweredSemaforoToday = semaforoRespondidoHoy(lumixState);
 
   return (
     <div className="flex flex-col h-full bg-gradient-to-b from-sky-100/70 via-indigo-50/50 to-slate-100 overflow-y-auto pb-6">
