@@ -16,6 +16,10 @@ lumix-demo/
 | `lumix-web` | Equipo del colegio | `npm run dev` (puerto 5173) | [lumix-web/README.md](lumix-web/README.md) |
 | `supabase` | — | SQL Editor de Supabase, en orden | `supabase/migrations/` |
 
+**Repositorios independientes:** la app y el portal también están publicados por separado, con su propio historial:
+[TomasZaBe/lumix-mobile](https://github.com/TomasZaBe/lumix-mobile) y [TomasZaBe/lumix-web](https://github.com/TomasZaBe/lumix-web).
+Este repositorio queda como el proyecto general: migraciones de la base de datos, servidor del chat y demo de presentación.
+
 **Qué comparten:** solo la base de datos. Una alerta enviada desde la app llega en vivo a la consola del portal, y un comunicado publicado en el portal llega en vivo a la app, porque ambos se conectan al mismo proyecto de Supabase. No comparten código: cada uno tiene sus propias dependencias y su propio `.env.local`.
 
 ## Demo de presentación (raíz)
