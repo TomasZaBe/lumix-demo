@@ -71,7 +71,7 @@ app.post('/api/tickets', (req: Request, res: Response) => {
   const { estudianteRut, estudianteNombre, curso, motivo } = req.body;
   const ticket = {
     id: `TCK-2026-${Math.floor(100 + Math.random() * 900)}`,
-    estudianteRut: estudianteRut || '21.849.201-4',
+    estudianteRut: estudianteRut || '21.849.201-0',
     estudianteNombre: estudianteNombre || 'Estudiante Colegio Fénix',
     curso: curso || '1° Medio A',
     motivo: motivo || 'Alerta activada desde app móvil',

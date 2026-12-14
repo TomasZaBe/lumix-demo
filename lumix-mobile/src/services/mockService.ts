@@ -96,9 +96,9 @@ export interface StoreItem {
 const COLEGIO = 'Colegio Fénix - Valparaíso';
 
 export const PADRON_ESCOLAR: StudentProfile[] = [
-  { rut: '21.849.201-4', nombre: 'Lucas Tapia González', curso: '1° Medio A', apoderadoNombre: 'Marcela González Silva' },
-  { rut: '21.482.901-3', nombre: 'Constanza Morales Araya', curso: '1° Medio B', apoderadoNombre: 'Rodrigo Morales Peña' },
-  { rut: '22.091.314-K', nombre: 'Sebastián Valenzuela Díaz', curso: '8° Básico A', apoderadoNombre: 'Claudia Díaz Ruiz' },
+  { rut: '21.849.201-0', nombre: 'Lucas Tapia González', curso: '1° Medio A', apoderadoNombre: 'Marcela González Silva' },
+  { rut: '21.482.901-0', nombre: 'Constanza Morales Araya', curso: '1° Medio B', apoderadoNombre: 'Rodrigo Morales Peña' },
+  { rut: '22.091.314-7', nombre: 'Sebastián Valenzuela Díaz', curso: '8° Básico A', apoderadoNombre: 'Claudia Díaz Ruiz' },
   { rut: '22.315.478-6', nombre: 'Valentina Rojas Fuentes', curso: '1° Medio A', apoderadoNombre: 'Paula Fuentes Muñoz' },
   { rut: '22.140.663-K', nombre: 'Matías Herrera Castillo', curso: '1° Medio B', apoderadoNombre: 'Jorge Herrera Pinto' },
 ];

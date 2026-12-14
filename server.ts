@@ -72,7 +72,7 @@ interface TicketAlert {
 let ticketsAlerta: TicketAlert[] = [
   {
     id: 'TCK-2026-081',
-    estudianteRut: '21.482.901-3',
+    estudianteRut: '21.482.901-0',
     estudianteNombre: 'Constanza Morales',
     curso: '1° Medio B',
     motivo: 'Alerta activada: "Necesito hablar con alguien urgente por crisis de angustia en recreo"',
@@ -84,7 +84,7 @@ let ticketsAlerta: TicketAlert[] = [
   },
   {
     id: 'TCK-2026-080',
-    estudianteRut: '22.091.314-K',
+    estudianteRut: '22.091.314-7',
     estudianteNombre: 'Sebastián Valenzuela',
     curso: '8° Básico A',
     motivo: 'Alerta preventiva: Convivencia y aislamiento en patio',
@@ -98,7 +98,7 @@ let ticketsAlerta: TicketAlert[] = [
   },
   {
     id: 'TCK-2026-079',
-    estudianteRut: '21.931.002-8',
+    estudianteRut: '21.931.002-1',
     estudianteNombre: 'Vicente Gallardo',
     curso: '2° Medio A',
     motivo: 'Consulta de derivación vocacional y sobrecarga académica',
@@ -207,7 +207,7 @@ app.post('/api/tickets', (req: Request, res: Response) => {
 
   const newTicket: TicketAlert = {
     id: `TCK-${new Date().getFullYear()}-${String(ticketsAlerta.length + 82).padStart(3, '0')}`,
-    estudianteRut: estudianteRut || '21.555.123-K',
+    estudianteRut: estudianteRut || '21.555.123-7',
     estudianteNombre: estudianteNombre || 'Estudiante Colegio Fénix',
     curso: curso || '1° Medio A',
     motivo: motivo || 'Alerta activada desde botón socioemocional móvil',

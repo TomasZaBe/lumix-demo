@@ -111,7 +111,7 @@ export interface StoreItem {
 
 export const PADRON_ESCOLAR_COLEGIO_FENIX: StudentProfile[] = [
   {
-    rut: '21.849.201-4',
+    rut: '21.849.201-0',
     nombre: 'Lucas Tapia González',
     curso: '1° Medio A',
     colegio: 'Colegio Fénix - Valparaíso',
@@ -119,7 +119,7 @@ export const PADRON_ESCOLAR_COLEGIO_FENIX: StudentProfile[] = [
     apoderadoContacto: '+56 9 8452 1190',
   },
   {
-    rut: '21.482.901-3',
+    rut: '21.482.901-0',
     nombre: 'Constanza Morales Araya',
     curso: '1° Medio B',
     colegio: 'Colegio Fénix - Valparaíso',
@@ -127,7 +127,7 @@ export const PADRON_ESCOLAR_COLEGIO_FENIX: StudentProfile[] = [
     apoderadoContacto: '+56 9 7611 4322',
   },
   {
-    rut: '22.091.314-K',
+    rut: '22.091.314-7',
     nombre: 'Sebastián Valenzuela Díaz',
     curso: '8° Básico A',
     colegio: 'Colegio Fénix - Valparaíso',
@@ -151,7 +151,7 @@ export const PADRON_ESCOLAR_COLEGIO_FENIX: StudentProfile[] = [
     apoderadoContacto: '+56 9 6218 3047',
   },
   {
-    rut: '21.931.002-8',
+    rut: '21.931.002-1',
     nombre: 'Vicente Gallardo Palma',
     curso: '2° Medio A',
     colegio: 'Colegio Fénix - Valparaíso',

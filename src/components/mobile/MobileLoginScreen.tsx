@@ -11,6 +11,7 @@
 import React, { useState } from 'react';
 import { Smartphone, ShieldCheck, UserCheck, KeyRound, ArrowRight, Sparkles } from 'lucide-react';
 import { authService, MobileUser } from '../../services/authService';
+import { formatearRut, validarRut, validarClave, RUT_LARGO_MAX, CLAVE_LARGO_MAX } from '../../utils/rut';
 
 interface MobileLoginScreenProps {
   onLoginSuccess: (user: MobileUser) => void;
@@ -25,8 +26,10 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
 
   const ingresar = async (r: string, s: string, t: 'estudiante' | 'apoderado') => {
     setError(null);
-    if (!r.trim()) {
-      setError('Por favor, ingresa tu RUT.');
+    // Validación local antes de enviar nada a Supabase
+    const errorDatos = validarRut(r) ?? validarClave(s);
+    if (errorDatos) {
+      setError(errorDatos);
       return;
     }
     setIngresando(true);
@@ -113,8 +116,9 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
             <input
               type="text"
               value={rut}
-              onChange={(e) => setRut(e.target.value)}
-              placeholder="Ej: 21.849.201-4"
+              onChange={(e) => setRut(formatearRut(e.target.value))}
+              maxLength={RUT_LARGO_MAX}
+              placeholder="Ej: 21.849.201-0"
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 bg-slate-50"
             />
           </div>
@@ -127,8 +131,8 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
               type="password"
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
+              maxLength={CLAVE_LARGO_MAX}
               placeholder="••••••••"
-              maxLength={40}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 bg-slate-50"
             />
           </div>
@@ -158,7 +162,7 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
           <div className="space-y-1.5">
             <button
               type="button"
-              onClick={() => handleQuickLogin('21.849.201-4', 'lumix1234', 'estudiante')}
+              onClick={() => handleQuickLogin('21.849.201-0', 'lumix1234', 'estudiante')}
               className="w-full text-left p-2 rounded-xl bg-indigo-50/80 hover:bg-indigo-100 text-indigo-900 text-[11px] font-medium flex items-center justify-between"
             >
               <span>🧑‍🎓 Lucas Tapia (1° Medio A)</span>
@@ -167,7 +171,7 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
 
             <button
               type="button"
-              onClick={() => handleQuickLogin('14.821.903-5', 'fenix2026', 'apoderado')}
+              onClick={() => handleQuickLogin('14.821.903-6', 'fenix2026', 'apoderado')}
               className="w-full text-left p-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-medium flex items-center justify-between"
             >
               <span>👩‍👦 Marcela González (Apoderada)</span>

@@ -11,6 +11,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, supabaseHabilitado, correoDesdeRut, mensajeError } from '../supabase';
+import { validarRut, validarClave } from '../utils/rut';
 
 export interface MobileUser {
   rut: string;
@@ -31,28 +32,28 @@ const PADRON_MOVIL: {
   apoderados: Array<MobileUser & { clave: string }>;
 } = {
   estudiantes: [
-    { rut: '21.849.201-4', nombre: 'Lucas Tapia González', rol: 'estudiante', curso: '1° Medio A', colegio: COLEGIO, pin: 'lumix1234' },
-    { rut: '21.482.901-3', nombre: 'Constanza Morales Araya', rol: 'estudiante', curso: '1° Medio B', colegio: COLEGIO, pin: 'lumix1234' },
-    { rut: '22.091.314-K', nombre: 'Sebastián Valenzuela Díaz', rol: 'estudiante', curso: '8° Básico A', colegio: COLEGIO, pin: 'lumix1234' },
+    { rut: '21.849.201-0', nombre: 'Lucas Tapia González', rol: 'estudiante', curso: '1° Medio A', colegio: COLEGIO, pin: 'lumix1234' },
+    { rut: '21.482.901-0', nombre: 'Constanza Morales Araya', rol: 'estudiante', curso: '1° Medio B', colegio: COLEGIO, pin: 'lumix1234' },
+    { rut: '22.091.314-7', nombre: 'Sebastián Valenzuela Díaz', rol: 'estudiante', curso: '8° Básico A', colegio: COLEGIO, pin: 'lumix1234' },
     { rut: '22.315.478-6', nombre: 'Valentina Rojas Fuentes', rol: 'estudiante', curso: '1° Medio A', colegio: COLEGIO, pin: 'lumix1234' },
     { rut: '22.140.663-K', nombre: 'Matías Herrera Castillo', rol: 'estudiante', curso: '1° Medio B', colegio: COLEGIO, pin: 'lumix1234' },
   ],
   apoderados: [
     {
-      rut: '14.821.903-5',
+      rut: '14.821.903-6',
       nombre: 'Marcela González Silva',
       rol: 'apoderado',
-      pupiloRut: '21.849.201-4',
+      pupiloRut: '21.849.201-0',
       pupiloNombre: 'Lucas Tapia González',
       pupiloCurso: '1° Medio A',
       colegio: COLEGIO,
       clave: 'fenix2026',
     },
     {
-      rut: '15.390.112-8',
+      rut: '15.390.112-0',
       nombre: 'Claudia Díaz Ruiz',
       rol: 'apoderado',
-      pupiloRut: '22.091.314-K',
+      pupiloRut: '22.091.314-7',
       pupiloNombre: 'Sebastián Valenzuela Díaz',
       pupiloCurso: '8° Básico A',
       colegio: COLEGIO,
@@ -63,12 +64,12 @@ const PADRON_MOVIL: {
 
 // Accesos de un toque que muestra la pantalla de login
 export const ACCESOS_DEMO = [
-  { etiqueta: '🧑‍🎓 Lucas Tapia (1° Medio A)', rut: '21.849.201-4', secreto: 'lumix1234', tipo: 'estudiante' as const },
-  { etiqueta: '🧑‍🎓 Constanza Morales (1° Medio B)', rut: '21.482.901-3', secreto: 'lumix1234', tipo: 'estudiante' as const },
-  { etiqueta: '👩‍👦 Marcela González (apoderada de Lucas)', rut: '14.821.903-5', secreto: 'fenix2026', tipo: 'apoderado' as const },
+  { etiqueta: '🧑‍🎓 Lucas Tapia (1° Medio A)', rut: '21.849.201-0', secreto: 'lumix1234', tipo: 'estudiante' as const },
+  { etiqueta: '🧑‍🎓 Constanza Morales (1° Medio B)', rut: '21.482.901-0', secreto: 'lumix1234', tipo: 'estudiante' as const },
+  { etiqueta: '👩‍👦 Marcela González (apoderada de Lucas)', rut: '14.821.903-6', secreto: 'fenix2026', tipo: 'apoderado' as const },
 ];
 
-// "21.849.201-4", "218492014" y "21849201-4" se consideran el mismo RUT
+// "21.849.201-0", "218492014" y "21849201-4" se consideran el mismo RUT
 const normalizarRut = (rut: string) => rut.replace(/[.\-\s]/g, '').toUpperCase();
 
 // Quita los datos secretos antes de guardar o devolver el usuario
@@ -81,6 +82,9 @@ export type LoginResult = { success: true; user: MobileUser } | { success: false
 
 class MobileAuthService {
   async loginMobile(rut: string, secret: string, tipo: 'estudiante' | 'apoderado'): Promise<LoginResult> {
+    // El servicio también valida (no solo el formulario): ningún RUT inválido llega a Supabase
+    const errorDatos = validarRut(rut) ?? validarClave(secret.trim());
+    if (errorDatos) return { success: false, error: errorDatos };
     const buscado = normalizarRut(rut);
     const estudiante = PADRON_MOVIL.estudiantes.find((e) => normalizarRut(e.rut) === buscado);
     const apoderado = PADRON_MOVIL.apoderados.find((a) => normalizarRut(a.rut) === buscado);

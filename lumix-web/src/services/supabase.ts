@@ -30,7 +30,7 @@ export const supabaseWeb: SupabaseClient | null = supabaseHabilitado
     })
   : null;
 
-// Los menores no entregan correo: la cuenta interna se deriva del RUT (21.849.201-4 → 218492014@lumix-demo.cl)
+// Los menores no entregan correo: la cuenta interna se deriva del RUT (21.849.201-0 → 218492010@lumix-demo.cl)
 export function correoDesdeRut(rut: string): string {
   return `${rut.replace(/[^0-9kK]/g, '').toLowerCase()}@lumix-demo.cl`;
 }
