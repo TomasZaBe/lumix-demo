@@ -4,7 +4,8 @@
  *
  * Semáforo Emocional Diario en 3 pasos (meta < 45 segundos):
  * 1. Nivel (verde, amarillo, rojo)  2. Situación escolar  3. Nota opcional y confirmación
- * Es un registro privado del estudiante: no se envía a la Dupla. En rojo se recuerda el botón de alerta.
+ * El color y la situación llegan a Convivencia Escolar (la nota personal queda en el celular).
+ * En rojo, la base de datos crea además una alerta para la Dupla Psicosocial (prioridad Alta).
  */
 
 import React, { useEffect, useState } from 'react';
@@ -127,6 +128,11 @@ export default function SemaforoModal({ visible, onClose, onSaved, onOpenAlert }
               <Text style={[styles.chip, { backgroundColor: colors.rose50, color: colors.rose700 }]}>💖 +15 Ánimo</Text>
               <Text style={[styles.chip, { backgroundColor: colors.sky50, color: colors.indigo700 }]}>🪙 +5</Text>
             </View>
+          )}
+          {resultado.nivel === 'rojo' && !resultado.aviso && (
+            <Text style={styles.avisoDupla}>
+              💜 Avisamos a la Dupla Psicosocial para que te contacte pronto. Si necesitas hablar ahora, usa el botón de abajo.
+            </Text>
           )}
           {resultado.nivel === 'rojo' && (
             <TouchableOpacity
@@ -290,6 +296,7 @@ const styles = StyleSheet.create({
   rewardEmoji: { fontSize: 48 },
   rewardTitle: { fontSize: 20, fontWeight: '800', color: colors.slate800 },
   rewardText: { fontSize: 13, color: colors.slate500, textAlign: 'center', lineHeight: 18 },
+  avisoDupla: { fontSize: 12, color: colors.indigo700, backgroundColor: colors.sky50, padding: 8, borderRadius: 10, textAlign: 'center' },
   aviso: { fontSize: 12, color: colors.amber700, backgroundColor: colors.amber50, padding: 8, borderRadius: 10, textAlign: 'center' },
   chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' },
   chip: { fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
