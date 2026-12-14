@@ -25,7 +25,8 @@
           }
         }
       ],
-      "./plugins/withCmakeVersion"
+      "./plugins/withCmakeVersion",
+      "expo-secure-store"
     ]
   }
 }

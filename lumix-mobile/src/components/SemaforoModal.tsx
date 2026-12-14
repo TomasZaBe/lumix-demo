@@ -11,6 +11,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, TextInput } from 'react-native';
 import { Sheet } from './Sheet';
 import { mockService, semaforoRespondidoHoy, NivelSemaforo } from '../services/mockService';
+import { supabaseHabilitado } from '../supabase';
 import { colors } from '../theme';
 
 interface Props {
@@ -60,7 +61,8 @@ export default function SemaforoModal({ visible, onClose, onSaved, onOpenAlert }
   const [sub, setSub] = useState<SubEmocion | null>(null);
   const [nota, setNota] = useState('');
   const [segundos, setSegundos] = useState(0);
-  const [resultado, setResultado] = useState<{ conRecompensa: boolean; nivel: NivelSemaforo } | null>(null);
+  const [resultado, setResultado] = useState<{ conRecompensa: boolean; nivel: NivelSemaforo; aviso?: string } | null>(null);
+  const [guardando, setGuardando] = useState(false);
 
   // Reinicia el flujo y el cronómetro cada vez que se abre
   useEffect(() => {
@@ -77,10 +79,19 @@ export default function SemaforoModal({ visible, onClose, onSaved, onOpenAlert }
 
   const yaRespondioHoy = semaforoRespondidoHoy(mockService.getLumixState());
 
-  const confirmar = () => {
-    if (!nivel || !sub) return;
-    const conRecompensa = mockService.registerSemaforo(nivel, `${sub.nombre} (${sub.categoria})`, nota.trim() || undefined);
-    setResultado({ conRecompensa, nivel });
+  const confirmar = async () => {
+    if (!nivel || !sub || guardando) return;
+    setGuardando(true);
+    const subemocion = `${sub.nombre} (${sub.categoria})`;
+    const conRecompensa = mockService.registerSemaforo(nivel, subemocion, nota.trim() || undefined);
+    let aviso: string | undefined;
+    try {
+      await mockService.enviarCheckin(nivel, subemocion);
+    } catch (e) {
+      aviso = `Tu check-in quedó en el celular, pero no llegó al colegio (${e instanceof Error ? e.message : 'sin conexión'}).`;
+    }
+    setGuardando(false);
+    setResultado({ conRecompensa, nivel, aviso });
     onSaved();
   };
 
@@ -109,6 +120,7 @@ export default function SemaforoModal({ visible, onClose, onSaved, onOpenAlert }
               ? 'Lumix se siente muy acompañado y comprendido gracias a tu reporte diario.'
               : 'Guardamos tu nuevo estado de hoy. Las recompensas se ganan una vez al día.'}
           </Text>
+          {resultado.aviso && <Text style={styles.aviso}>{resultado.aviso}</Text>}
           {resultado.conRecompensa && (
             <View style={styles.chips}>
               <Text style={[styles.chip, { backgroundColor: colors.amber50, color: colors.amber700 }]}>✨ +25 XP</Text>
@@ -221,6 +233,9 @@ export default function SemaforoModal({ visible, onClose, onSaved, onOpenAlert }
                   multiline
                 />
                 <Text style={styles.counter}>{nota.length}/140 caracteres · solo tú la ves</Text>
+                {supabaseHabilitado && (
+                  <Text style={styles.counter}>Tu color y situación los ve solo Convivencia Escolar.</Text>
+                )}
               </View>
 
               {nivel === 'rojo' && (
@@ -275,6 +290,7 @@ const styles = StyleSheet.create({
   rewardEmoji: { fontSize: 48 },
   rewardTitle: { fontSize: 20, fontWeight: '800', color: colors.slate800 },
   rewardText: { fontSize: 13, color: colors.slate500, textAlign: 'center', lineHeight: 18 },
+  aviso: { fontSize: 12, color: colors.amber700, backgroundColor: colors.amber50, padding: 8, borderRadius: 10, textAlign: 'center' },
   chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' },
   chip: { fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, overflow: 'hidden' },
   alertCta: { alignSelf: 'stretch', backgroundColor: colors.rose600, borderRadius: 16, paddingVertical: 14, alignItems: 'center', marginTop: 4 },

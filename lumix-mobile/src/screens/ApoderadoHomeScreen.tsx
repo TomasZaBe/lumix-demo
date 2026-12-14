@@ -8,7 +8,7 @@
  * - Cápsula de crianza y comunicados oficiales
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { mockService } from '../services/mockService';
@@ -26,7 +26,10 @@ export default function ApoderadoHomeScreen({ user, onLogout }: Props) {
   // mockService ya tiene activo al pupilo de este apoderado (ver App.tsx)
   const pupilo = mockService.getStudent();
   const pet = mockService.getLumixState();
-  const comunicados = mockService.getComunicados();
+  const [comunicados, setComunicados] = useState(mockService.getComunicados());
+  useEffect(() => {
+    mockService.cargarComunicados().then(setComunicados).catch(() => undefined);
+  }, []);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>

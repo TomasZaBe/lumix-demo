@@ -3,11 +3,14 @@
  * Ruta: lumix-mobile/src/services/authService.ts
  *
  * Login por RUT para Estudiantes y Apoderados (sin pedir correo a menores de edad).
- * Padrón de demostración: los mismos datos de prueba que la demo web.
- * La sesión se guarda en el dispositivo con AsyncStorage para no pedir login en cada apertura.
+ * - Con Supabase configurado: el RUT y la contraseña se validan en Supabase Auth, el rol se lee de la
+ *   tabla perfiles (cargada desde el padrón escolar) y el token queda cifrado con expo-secure-store.
+ * - Sin Supabase: se valida contra el padrón local de la demo (los mismos datos que la demo web).
+ * El perfil (nombre, curso) se guarda con AsyncStorage para mostrarlo al abrir la app sin conexión.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase, supabaseHabilitado, correoDesdeRut, mensajeError } from '../supabase';
 
 export interface MobileUser {
   rut: string;
@@ -28,9 +31,11 @@ const PADRON_MOVIL: {
   apoderados: Array<MobileUser & { clave: string }>;
 } = {
   estudiantes: [
-    { rut: '21.849.201-4', nombre: 'Lucas Tapia González', rol: 'estudiante', curso: '1° Medio A', colegio: COLEGIO, pin: '1234' },
-    { rut: '21.482.901-3', nombre: 'Constanza Morales Araya', rol: 'estudiante', curso: '1° Medio B', colegio: COLEGIO, pin: '1234' },
-    { rut: '22.091.314-K', nombre: 'Sebastián Valenzuela Díaz', rol: 'estudiante', curso: '8° Básico A', colegio: COLEGIO, pin: '1234' },
+    { rut: '21.849.201-4', nombre: 'Lucas Tapia González', rol: 'estudiante', curso: '1° Medio A', colegio: COLEGIO, pin: 'lumix1234' },
+    { rut: '21.482.901-3', nombre: 'Constanza Morales Araya', rol: 'estudiante', curso: '1° Medio B', colegio: COLEGIO, pin: 'lumix1234' },
+    { rut: '22.091.314-K', nombre: 'Sebastián Valenzuela Díaz', rol: 'estudiante', curso: '8° Básico A', colegio: COLEGIO, pin: 'lumix1234' },
+    { rut: '22.315.478-6', nombre: 'Valentina Rojas Fuentes', rol: 'estudiante', curso: '1° Medio A', colegio: COLEGIO, pin: 'lumix1234' },
+    { rut: '22.140.663-K', nombre: 'Matías Herrera Castillo', rol: 'estudiante', curso: '1° Medio B', colegio: COLEGIO, pin: 'lumix1234' },
   ],
   apoderados: [
     {
@@ -58,8 +63,8 @@ const PADRON_MOVIL: {
 
 // Accesos de un toque que muestra la pantalla de login
 export const ACCESOS_DEMO = [
-  { etiqueta: '🧑‍🎓 Lucas Tapia (1° Medio A)', rut: '21.849.201-4', secreto: '1234', tipo: 'estudiante' as const },
-  { etiqueta: '🧑‍🎓 Constanza Morales (1° Medio B)', rut: '21.482.901-3', secreto: '1234', tipo: 'estudiante' as const },
+  { etiqueta: '🧑‍🎓 Lucas Tapia (1° Medio A)', rut: '21.849.201-4', secreto: 'lumix1234', tipo: 'estudiante' as const },
+  { etiqueta: '🧑‍🎓 Constanza Morales (1° Medio B)', rut: '21.482.901-3', secreto: 'lumix1234', tipo: 'estudiante' as const },
   { etiqueta: '👩‍👦 Marcela González (apoderada de Lucas)', rut: '14.821.903-5', secreto: 'fenix2026', tipo: 'apoderado' as const },
 ];
 
@@ -75,20 +80,59 @@ function sinSecretos(u: MobileUser & { pin?: string; clave?: string }): MobileUs
 export type LoginResult = { success: true; user: MobileUser } | { success: false; error: string };
 
 class MobileAuthService {
-  loginMobile(rut: string, secret: string, tipo: 'estudiante' | 'apoderado'): LoginResult {
+  async loginMobile(rut: string, secret: string, tipo: 'estudiante' | 'apoderado'): Promise<LoginResult> {
     const buscado = normalizarRut(rut);
+    const estudiante = PADRON_MOVIL.estudiantes.find((e) => normalizarRut(e.rut) === buscado);
+    const apoderado = PADRON_MOVIL.apoderados.find((a) => normalizarRut(a.rut) === buscado);
 
-    if (tipo === 'estudiante') {
-      const found = PADRON_MOVIL.estudiantes.find((e) => normalizarRut(e.rut) === buscado);
-      if (!found) return { success: false, error: 'RUT no encontrado en el Padrón Escolar del Colegio Fénix.' };
-      if (found.pin !== secret.trim()) return { success: false, error: 'PIN de acceso incorrecto (Demo: 1234).' };
-      return this.guardar(sinSecretos(found));
+    if (supabaseHabilitado && supabase) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: correoDesdeRut(rut),
+          password: secret.trim(),
+        });
+        if (error || !data.user) return { success: false, error: mensajeError(error) };
+
+        const { data: perfil, error: errPerfil } = await supabase
+          .from('perfiles')
+          .select('rut, nombre, rol, curso')
+          .eq('id', data.user.id)
+          .single();
+        if (errPerfil || !perfil || perfil.rol !== tipo) {
+          await supabase.auth.signOut();
+          return {
+            success: false,
+            error: errPerfil
+              ? mensajeError(errPerfil)
+              : `Esta cuenta no es de ${tipo === 'estudiante' ? 'estudiante' : 'apoderado'}.`,
+          };
+        }
+
+        return this.guardar({
+          rut: perfil.rut,
+          nombre: perfil.nombre,
+          rol: tipo,
+          curso: perfil.curso ?? undefined,
+          // El apoderado no puede leer el perfil del pupilo (RLS): sus datos se muestran desde el padrón de la demo
+          pupiloRut: apoderado?.pupiloRut,
+          pupiloNombre: apoderado?.pupiloNombre,
+          pupiloCurso: apoderado?.pupiloCurso,
+          colegio: COLEGIO,
+        });
+      } catch (e) {
+        return { success: false, error: mensajeError(e) };
+      }
     }
 
-    const found = PADRON_MOVIL.apoderados.find((a) => normalizarRut(a.rut) === buscado);
-    if (!found) return { success: false, error: 'RUT de apoderado no registrado en el sistema.' };
-    if (found.clave !== secret.trim()) return { success: false, error: 'Clave incorrecta (Demo: fenix2026).' };
-    return this.guardar(sinSecretos(found));
+    if (tipo === 'estudiante') {
+      if (!estudiante) return { success: false, error: 'RUT no encontrado en el Padrón Escolar del Colegio Fénix.' };
+      if (estudiante.pin !== secret.trim()) return { success: false, error: 'Contraseña incorrecta (Demo: lumix1234).' };
+      return this.guardar(sinSecretos(estudiante));
+    }
+
+    if (!apoderado) return { success: false, error: 'RUT de apoderado no registrado en el sistema.' };
+    if (apoderado.clave !== secret.trim()) return { success: false, error: 'Clave incorrecta (Demo: fenix2026).' };
+    return this.guardar(sinSecretos(apoderado));
   }
 
   private guardar(user: MobileUser): LoginResult {
@@ -96,16 +140,30 @@ class MobileAuthService {
     return { success: true, user };
   }
 
+  // Con Supabase, la sesión guardada solo vale si el token sigue vigente
   async restoreSession(): Promise<MobileUser | null> {
     try {
       const saved = await AsyncStorage.getItem(SESSION_KEY);
-      return saved ? (JSON.parse(saved) as MobileUser) : null;
+      if (!saved) return null;
+      if (supabase) {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) {
+          await AsyncStorage.removeItem(SESSION_KEY);
+          return null;
+        }
+      }
+      return JSON.parse(saved) as MobileUser;
     } catch {
       return null;
     }
   }
 
   async logout() {
+    try {
+      await supabase?.auth.signOut();
+    } catch {
+      // sin conexión: el token local se descarta igual
+    }
     try {
       await AsyncStorage.removeItem(SESSION_KEY);
     } catch {

@@ -6,7 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView } from 'react-native';
+import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authService, ACCESOS_DEMO, MobileUser } from '../services/authService';
 import { ServidorConfig } from '../components/ServidorConfig';
@@ -21,13 +21,18 @@ export default function LoginScreen({ onLogin }: Props) {
   const [rut, setRut] = useState('');
   const [secreto, setSecreto] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [ingresando, setIngresando] = useState(false);
 
-  const ingresar = (r = rut, s = secreto, t = tipo) => {
+  const ingresar = async (r = rut, s = secreto, t = tipo) => {
+    if (ingresando) return;
     if (!r.trim()) {
       setError('Por favor, ingresa tu RUT.');
       return;
     }
-    const res = authService.loginMobile(r, s, t);
+    setError(null);
+    setIngresando(true);
+    const res = await authService.loginMobile(r, s, t);
+    setIngresando(false);
     if (res.success) onLogin(res.user);
     else setError(res.error);
   };
@@ -70,22 +75,23 @@ export default function LoginScreen({ onLogin }: Props) {
               autoCorrect={false}
             />
 
-            <Text style={styles.label}>{tipo === 'estudiante' ? 'PIN de 4 dígitos (Demo: 1234):' : 'Contraseña (Demo: fenix2026):'}</Text>
+            <Text style={styles.label}>{tipo === 'estudiante' ? 'Contraseña (Demo: lumix1234):' : 'Contraseña (Demo: fenix2026):'}</Text>
             <TextInput
               style={styles.input}
-              placeholder={tipo === 'estudiante' ? '••••' : '••••••••'}
+              placeholder="••••••••"
               placeholderTextColor={colors.slate400}
               secureTextEntry
               value={secreto}
               onChangeText={setSecreto}
-              keyboardType={tipo === 'estudiante' ? 'number-pad' : 'default'}
+              autoCapitalize="none"
+              autoCorrect={false}
               onSubmitEditing={() => ingresar()}
             />
 
             {error && <Text style={styles.error}>{error}</Text>}
 
-            <TouchableOpacity style={styles.submit} onPress={() => ingresar()}>
-              <Text style={styles.submitText}>Ingresar a la App</Text>
+            <TouchableOpacity style={[styles.submit, ingresando && { opacity: 0.7 }]} onPress={() => ingresar()} disabled={ingresando}>
+              {ingresando ? <ActivityIndicator color={colors.white} /> : <Text style={styles.submitText}>Ingresar a la App</Text>}
             </TouchableOpacity>
 
             <View style={styles.demo}>

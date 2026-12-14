@@ -8,7 +8,7 @@
  * - Botón de Alerta Socioemocional ("🚨 Necesito hablar con alguien")
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LumixPet } from '../components/LumixPet';
@@ -21,6 +21,7 @@ import TiendaModal from '../components/TiendaModal';
 import ComunicadosModal from '../components/ComunicadosModal';
 import { mockService, LumixState, semaforoRespondidoHoy, AccionLumix } from '../services/mockService';
 import { colors } from '../theme';
+import { supabase } from '../supabase';
 
 interface Props {
   onLogout: () => void;
@@ -47,6 +48,25 @@ export default function EstudianteHomeScreen({ onLogout }: Props) {
     setPet(res.state);
     mostrarToast(res.message);
   };
+
+  // Bandeja de comunicados: se carga al entrar y se actualiza en vivo (Supabase Realtime, filtrado por RLS)
+  const contarNoLeidos = () => setNoLeidos(mockService.getComunicados().filter((c) => !c.leido).length);
+  useEffect(() => {
+    mockService.cargarComunicados().then(contarNoLeidos).catch(() => undefined);
+    if (!supabase) return;
+    const canal = supabase
+      .channel(`comunicados-${student.rut}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'comunicados' }, (payload) => {
+        const nuevo = payload.new as { titulo?: string };
+        mostrarToast(`📢 Nuevo comunicado: ${nuevo.titulo ?? 'revisa tu bandeja'}`);
+        mockService.cargarComunicados().then(contarNoLeidos).catch(() => undefined);
+      })
+      .subscribe();
+    return () => {
+      supabase?.removeChannel(canal);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [student.rut]);
 
   const refrescar = () => setPet(mockService.getLumixState());
   const cerrar = () => setModal(null);
@@ -163,7 +183,7 @@ export default function EstudianteHomeScreen({ onLogout }: Props) {
       <ComunicadosModal
         visible={modal === 'comunicados'}
         onClose={cerrar}
-        onRead={() => setNoLeidos(mockService.getComunicados().filter((c) => !c.leido).length)}
+        onRead={contarNoLeidos}
       />
     </SafeAreaView>
   );

@@ -3,7 +3,8 @@
  * Ruta: lumix-mobile/src/components/BotonAlertaModal.tsx
  *
  * Botón de Alerta Socioemocional: "Necesito hablar con alguien"
- * - Envía un ticket a la Dupla Psicosocial (POST /api/tickets en server.ts)
+ * - Envía un ticket a la Dupla Psicosocial: a Supabase (tabla tickets_alerta, llega a la consola por Realtime)
+ *   o, sin Supabase configurado, al servidor de la demo (POST /api/tickets en server.ts)
  * - Si el envío falla, lo dice claramente y muestra las líneas de ayuda: nunca finge que la alerta llegó
  * - Líneas de ayuda gratuitas de Chile, con llamada directa desde el celular
  */
