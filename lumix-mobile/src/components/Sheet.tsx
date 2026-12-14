@@ -72,7 +72,9 @@ export function Sheet({
               {children}
             </ScrollView>
           ) : (
-            <View style={{ flex: 1 }}>{children}</View>
+            // Con altura fija (fullHeight) el contenido ocupa el resto; sin ella se ajusta a su propio alto.
+            // flex: 1 sin altura fija deja el contenido en 0 px en Android (en la web no se nota).
+            <View style={fullHeight ? { flex: 1 } : { flexShrink: 1 }}>{children}</View>
           )}
         </View>
       </KeyboardAvoidingView>
