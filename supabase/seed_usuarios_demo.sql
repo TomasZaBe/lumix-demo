@@ -19,7 +19,9 @@ select public.crear_usuario_demo('15.390.112-0', 'fenix2026');    -- Claudia Dí
 
 -- Personal del colegio (consola web)
 select public.crear_usuario_demo('16.491.203-5', 'dupla123');     -- Convivencia Escolar (Dupla Psicosocial)
-select public.crear_usuario_demo('13.782.110-9', 'docente123');   -- Profesora jefa
+select public.crear_usuario_demo('13.782.110-9', 'docente123');   -- Profesora jefa 1° Medio A
+select public.crear_usuario_demo('14.705.219-7', 'docente123');   -- Profesor jefe 1° Medio B
+select public.crear_usuario_demo('12.968.437-2', 'docente123');   -- Profesora jefa 8° Básico A
 select public.crear_usuario_demo('11.902.431-5', 'directivo123'); -- Directora
 
 -- Verificación: deben aparecer 10 perfiles, 5 mascotas y 2 vínculos apoderado-pupilo

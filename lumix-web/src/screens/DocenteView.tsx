@@ -3,7 +3,7 @@
  * Ruta: lumix-web/src/screens/DocenteView.tsx
  *
  * MÓDULO 1: Matriz de Roles (Docentes / Profesores Jefes)
- * - Métricas emocionales consolidadas y 100% ANÓNIMAS por aula (1° Medio A)
+ * - Métricas emocionales consolidadas y 100% ANÓNIMAS por aula (curso del docente conectado)
  * - Cumplimiento estricto de la Ley N° 19.628 y Ley N° 21.430:
  *   Docentes NO tienen acceso a identidades individuales ni respuestas confidenciales
  * - Tendencias de bienestar escolar y envío de comunicados oficiales unidireccionales de curso
@@ -12,6 +12,7 @@
 import React, { useState } from 'react';
 import { comunicadosService } from '../services/comunicados';
 import { supabaseHabilitado } from '../services/supabase';
+import { WebUser } from '../services/tipos';
 import {
   Users,
   ShieldAlert,
@@ -26,7 +27,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 
-export const DocenteView: React.FC = () => {
+interface DocenteViewProps {
+  user: WebUser;
+}
+
+export const DocenteView: React.FC<DocenteViewProps> = ({ user }) => {
+  // Curso del profesor jefe según su perfil en Supabase (la base de datos además obliga a publicar solo en su curso)
+  const curso = user.cursoAsignado ?? 'Sin curso asignado';
   const [tituloComunicado, setTituloComunicado] = useState('');
   const [nuevoComunicado, setNuevoComunicado] = useState('');
   const [comunicadoEnviado, setComunicadoEnviado] = useState<string | null>(null);
@@ -39,7 +46,7 @@ export const DocenteView: React.FC = () => {
     setPublicando(true);
     setErrorEnvio(null);
     try {
-      const ms = await comunicadosService.publicarComunicado(tituloComunicado, nuevoComunicado, 'curso', '1° Medio A');
+      const ms = await comunicadosService.publicarComunicado(tituloComunicado, nuevoComunicado, 'curso', curso);
       setComunicadoEnviado(
         supabaseHabilitado
           ? `Comunicado publicado en ${ms} ms. Ya está en la app de los estudiantes del curso.`
@@ -65,7 +72,7 @@ export const DocenteView: React.FC = () => {
               <Users className="w-3.5 h-3.5 text-teal-200" /> Portal Docente · Profesor Jefe
             </div>
             <h2 className="text-xl md:text-2xl font-bold font-heading">
-              Prof. Lorena Castro — 1° Medio A
+              {user.nombre} — {curso}
             </h2>
             <p className="text-xs text-teal-100 mt-0.5">
               Colegio Fénix · Valparaíso · 38 estudiantes matriculados (89% participación hoy)
@@ -182,7 +189,7 @@ export const DocenteView: React.FC = () => {
         <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-3 flex flex-col justify-between">
           <div>
             <h4 className="text-sm font-bold text-slate-800 font-heading">
-              Enviar Comunicado al 1° Medio A
+              Enviar Comunicado al {curso}
             </h4>
             <p className="text-[11px] text-slate-500">
               Canal unidireccional directo a las apps de estudiantes y apoderados.
