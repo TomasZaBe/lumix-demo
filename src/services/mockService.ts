@@ -5,7 +5,7 @@
  * Servicio de simulación con datos locales en JSON para validar la FASE 1 (Front-end First):
  * - Control del estado de la mascota virtual "Lumix" (Energía, Ánimo, XP, Nivel, Monedas)
  * - Registro del Semáforo Emocional Diario (< 45s)
- * - Emisión del Botón de Alerta Socioemocional (< 2s SLA hacia Dupla Psicosocial)
+ * - Emisión del Botón de Alerta Socioemocional hacia la Dupla Psicosocial (Supabase o servidor local)
  * - Bandeja de Comunicados Unidireccionales
  * - Matriz de roles y padrón escolar del Colegio Fénix (Valparaíso, Chile)
  */
@@ -42,8 +42,39 @@ export interface SemaforoRecord {
   timestamp: string;
 }
 
+import { supabaseHabilitado, supabaseMovil, supabaseWeb, SELECT_TICKET, ticketDesdeFila, mensajeError } from './supabase';
+
+// Fecha legible para la bandeja: "Hoy, 08:30 hrs", "Ayer, 16:45 hrs" o "10/12, 09:00 hrs"
+export function fechaComunicado(iso: string): string {
+  const d = new Date(iso);
+  const hora = d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' hrs';
+  const dia = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dif = Math.round((dia(new Date()) - dia(d)) / 86400000);
+  if (dif === 0) return `Hoy, ${hora}`;
+  if (dif === 1) return `Ayer, ${hora}`;
+  return `${d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' })}, ${hora}`;
+}
+
+export const SELECT_COMUNICADO = 'id, titulo, contenido, alcance, curso_destino, remitente_nombre, remitente_cargo, creado_en';
+
+export function comunicadoDesdeFila(f: any, leido: boolean): Comunicado {
+  const cargo: string = f.remitente_cargo ?? 'Colegio Fénix';
+  return {
+    id: f.id,
+    emisor: f.remitente_nombre ?? 'Colegio Fénix',
+    cargo: f.alcance === 'curso' && f.curso_destino && !cargo.includes(f.curso_destino) ? `${cargo} · ${f.curso_destino}` : cargo,
+    titulo: f.titulo,
+    mensaje: f.contenido,
+    fecha: fechaComunicado(f.creado_en),
+    tipo: cargo.startsWith('Convivencia') ? 'convivencia' : f.alcance === 'curso' ? 'curso' : 'general',
+    leido,
+  };
+}
+
 export interface AlertTicket {
-  id: string;
+  id: string; // folio visible (TCK-0001)
+  uuid?: string; // id de la fila en Supabase
+  recibidoEn?: string; // acuse de recibo de la consola de Convivencia (Supabase)
   estudianteRut: string;
   estudianteNombre: string;
   curso: string;
@@ -102,6 +133,22 @@ export const PADRON_ESCOLAR_COLEGIO_FENIX: StudentProfile[] = [
     colegio: 'Colegio Fénix - Valparaíso',
     apoderadoNombre: 'Claudia Díaz Ruiz',
     apoderadoContacto: '+56 9 9123 7744',
+  },
+  {
+    rut: '22.315.478-6',
+    nombre: 'Valentina Rojas Fuentes',
+    curso: '1° Medio A',
+    colegio: 'Colegio Fénix - Valparaíso',
+    apoderadoNombre: 'Paula Fuentes Muñoz',
+    apoderadoContacto: '+56 9 7342 5518',
+  },
+  {
+    rut: '22.140.663-K',
+    nombre: 'Matías Herrera Castillo',
+    curso: '1° Medio B',
+    colegio: 'Colegio Fénix - Valparaíso',
+    apoderadoNombre: 'Jorge Herrera Pinto',
+    apoderadoContacto: '+56 9 6218 3047',
   },
   {
     rut: '21.931.002-8',
@@ -238,12 +285,28 @@ export const LINEAS_EMERGENCIA_CHILE = [
   },
 ];
 
+// Fecha local (sin hora) para comparar días del semáforo
+const diaLocal = (fecha: Date) => `${fecha.getFullYear()}-${fecha.getMonth()}-${fecha.getDate()}`;
+
+export function semaforoRespondidoHoy(state: LumixState): boolean {
+  return Boolean(state.lastSemaforo) && diaLocal(new Date(state.lastSemaforo!)) === diaLocal(new Date());
+}
+
+function fueAyer(iso: string): boolean {
+  const ayer = new Date();
+  ayer.setDate(ayer.getDate() - 1);
+  return diaLocal(new Date(iso)) === diaLocal(ayer);
+}
+
+// Copia los accesorios para que las compras de un estudiante no modifiquen STORE_ITEMS
+const copiarTienda = (): StoreItem[] => STORE_ITEMS.map((item) => ({ ...item }));
+
 // LocalStorage Persistence Wrapper for Mock Simulation
 class MockService {
   private lumixState: LumixState = { ...INITIAL_LUMIX_STATE };
   private currentStudent: StudentProfile = PADRON_ESCOLAR_COLEGIO_FENIX[0];
   private comunicados: Comunicado[] = [...COMUNICADOS_INICIALES];
-  private storeItems: StoreItem[] = [...STORE_ITEMS];
+  private storeItems: StoreItem[] = copiarTienda();
   private semaforoHistory: SemaforoRecord[] = [
     {
       id: 'sem-01',
@@ -265,13 +328,25 @@ class MockService {
     this.loadState();
   }
 
+  // Cada estudiante tiene su propia mascota y tienda guardadas bajo su RUT
+  private storageKeys() {
+    const rut = this.currentStudent.rut;
+    return {
+      pet: `lumix_pet_state_${rut}`,
+      store: `lumix_store_items_${rut}`,
+    };
+  }
+
   private loadState() {
+    this.lumixState = { ...INITIAL_LUMIX_STATE };
+    this.storeItems = copiarTienda();
     try {
-      const saved = localStorage.getItem('lumix_pet_state');
+      const keys = this.storageKeys();
+      const saved = localStorage.getItem(keys.pet);
       if (saved) {
         this.lumixState = JSON.parse(saved);
       }
-      const savedStore = localStorage.getItem('lumix_store_items');
+      const savedStore = localStorage.getItem(keys.store);
       if (savedStore) {
         this.storeItems = JSON.parse(savedStore);
       }
@@ -282,8 +357,9 @@ class MockService {
 
   private saveState() {
     try {
-      localStorage.setItem('lumix_pet_state', JSON.stringify(this.lumixState));
-      localStorage.setItem('lumix_store_items', JSON.stringify(this.storeItems));
+      const keys = this.storageKeys();
+      localStorage.setItem(keys.pet, JSON.stringify(this.lumixState));
+      localStorage.setItem(keys.store, JSON.stringify(this.storeItems));
     } catch {
       // ignore
     }
@@ -297,6 +373,7 @@ class MockService {
     const found = PADRON_ESCOLAR_COLEGIO_FENIX.find((s) => s.rut === rut);
     if (found) {
       this.currentStudent = found;
+      this.loadState();
       return true;
     }
     return false;
@@ -355,6 +432,7 @@ class MockService {
   }
 
   // Registro del Semáforo Emocional Diario (< 45s)
+  // Se puede responder varias veces al día (editar), pero la racha y las recompensas cuentan una vez por día.
   registerSemaforo(nivel: 'verde' | 'amarillo' | 'rojo', subemocion: string, nota?: string): SemaforoRecord {
     const record: SemaforoRecord = {
       id: 'sem-' + Date.now(),
@@ -366,15 +444,20 @@ class MockService {
     };
 
     this.semaforoHistory.unshift(record);
+
+    if (!semaforoRespondidoHoy(this.lumixState)) {
+      const anterior = this.lumixState.lastSemaforo;
+      // Racha: sigue si el último check-in fue ayer (o si no hay registro previo); si no, parte de nuevo
+      this.lumixState.streakDays = !anterior || fueAyer(anterior) ? this.lumixState.streakDays + 1 : 1;
+
+      // Gamification rewards (+15 Ánimo, +25 XP, +5 Monedas)
+      this.lumixState.happiness = Math.min(100, this.lumixState.happiness + 15);
+      this.lumixState.energy = Math.min(100, this.lumixState.energy + 10);
+      this.addXp(25);
+      this.lumixState.coins += 5;
+    }
+
     this.lumixState.lastSemaforo = record.timestamp;
-    this.lumixState.streakDays += 1;
-
-    // Gamification rewards (+15 Ánimo, +25 XP, +5 Monedas)
-    this.lumixState.happiness = Math.min(100, this.lumixState.happiness + 15);
-    this.lumixState.energy = Math.min(100, this.lumixState.energy + 10);
-    this.addXp(25);
-    this.lumixState.coins += 5;
-
     this.saveState();
     return record;
   }
@@ -406,14 +489,14 @@ class MockService {
 
   buyOrEquipItem(itemId: string): { success: boolean; message: string; state: LumixState } {
     const item = this.storeItems.find((i) => i.id === itemId);
-    if (!item) return { success: false, message: 'Accesorio no encontrado', state: this.lumixState };
+    if (!item) return { success: false, message: 'Accesorio no encontrado', state: { ...this.lumixState } };
 
     if (!item.desbloqueado) {
       if (this.lumixState.coins < item.precio) {
         return {
           success: false,
           message: `Necesitas ${item.precio} monedas Lumix. Tienes ${this.lumixState.coins}.`,
-          state: this.lumixState,
+          state: { ...this.lumixState },
         };
       }
       this.lumixState.coins -= item.precio;
@@ -434,7 +517,7 @@ class MockService {
     return {
       success: true,
       message: item.equipado ? `¡Has equipado ${item.nombre}!` : `Has desequipado ${item.nombre}.`,
-      state: this.lumixState,
+      state: { ...this.lumixState },
     };
   }
 
@@ -448,46 +531,118 @@ class MockService {
     if (found) {
       found.leido = true;
     }
+    if (supabaseHabilitado) {
+      const leidos = this.comunicadosLeidos();
+      leidos.add(id);
+      try {
+        localStorage.setItem(this.claveLeidos(), JSON.stringify([...leidos]));
+      } catch {
+        // sin almacenamiento: queda marcado solo en memoria
+      }
+    }
   }
 
-  // Enviar ticket al backend con SLA < 2 segundos
-  async emitAlertTicket(motivo: string, subemocion: string = 'General'): Promise<AlertTicket> {
-    const payload = {
-      estudianteRut: this.currentStudent.rut,
-      estudianteNombre: this.currentStudent.nombre,
-      curso: this.currentStudent.curso,
-      motivo,
-      subemocion,
-      nivelSemaforo: 'rojo',
-      prioridad: 'Crítica',
-    };
+  // Lo leído se guarda en este dispositivo (la tabla comunicados no registra lecturas por estudiante)
+  private claveLeidos() {
+    return `lumix_comunicados_leidos_${this.currentStudent.rut}`;
+  }
 
+  private comunicadosLeidos(): Set<string> {
     try {
-      const response = await fetch('/api/tickets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-      if (data.ticket) return data.ticket;
-    } catch (e) {
-      console.warn('Backend ticket call failed, generating fallback mock ticket:', e);
+      return new Set(JSON.parse(localStorage.getItem(this.claveLeidos()) ?? '[]'));
+    } catch {
+      return new Set();
+    }
+  }
+
+  // Bandeja del estudiante desde Supabase. RLS entrega solo los comunicados generales
+  // y los dirigidos a su curso; sin Supabase se usan los comunicados de ejemplo.
+  async cargarComunicados(): Promise<Comunicado[]> {
+    if (!supabaseHabilitado) return this.getComunicados();
+    const { data, error } = await supabaseMovil!
+      .from('comunicados')
+      .select(SELECT_COMUNICADO)
+      .order('creado_en', { ascending: false })
+      .limit(30);
+    if (error) throw new Error(mensajeError(error));
+    const leidos = this.comunicadosLeidos();
+    this.comunicados = (data ?? []).map((f) => comunicadoDesdeFila(f, leidos.has(f.id)));
+    return this.getComunicados();
+  }
+
+  // Publica un comunicado desde el Portal Web (docente, directivo o convivencia).
+  // Supabase fija el remitente y, si es docente, lo limita a su propio curso.
+  // Devuelve cuánto tardó en quedar guardado (ms).
+  async publicarComunicado(titulo: string, contenido: string, alcance: 'curso' | 'general', cursoDestino?: string): Promise<number> {
+    if (!supabaseHabilitado) return 0;
+    const { data: sesion } = await supabaseWeb!.auth.getUser();
+    if (!sesion.user) throw new Error('Tu sesión expiró. Vuelve a ingresar al portal.');
+    const inicio = performance.now();
+    const { error } = await supabaseWeb!.from('comunicados').insert({
+      titulo: titulo.trim().slice(0, 120),
+      contenido: contenido.trim().slice(0, 2000),
+      alcance,
+      curso_destino: alcance === 'curso' ? cursoDestino ?? null : null,
+      remitente_id: sesion.user.id,
+    });
+    if (error) throw new Error(mensajeError(error));
+    return Math.round(performance.now() - inicio);
+  }
+
+  // Guarda el check-in en Supabase (tabla checkins_emocionales; por RLS solo lo lee Convivencia Escolar).
+  // Se envían el color, la situación y el curso; la nota personal queda solo en este dispositivo.
+  // Sin Supabase no hace nada: el check-in queda local como antes.
+  async enviarCheckin(nivel: 'verde' | 'amarillo' | 'rojo', subemocion: string): Promise<void> {
+    if (!supabaseHabilitado) return;
+    const { data: sesion } = await supabaseMovil!.auth.getUser();
+    if (!sesion.user) throw new Error('Tu sesión expiró. Vuelve a ingresar con tu RUT.');
+    const { error } = await supabaseMovil!.from('checkins_emocionales').insert({
+      usuario_id: sesion.user.id,
+      curso: this.currentStudent.curso,
+      color: nivel,
+      sub_emocion: subemocion.slice(0, 200),
+    });
+    if (error) throw new Error(mensajeError(error));
+  }
+
+  // Emite la alerta. Con Supabase queda guardada en PostgreSQL y llega a la consola por Realtime;
+  // sin Supabase se envía al servidor local. Si falla, se informa el error: nunca se inventa un folio.
+  async emitAlertTicket(motivo: string, subemocion: string = 'General'): Promise<AlertTicket> {
+    if (supabaseHabilitado) {
+      const { data: sesion } = await supabaseMovil!.auth.getUser();
+      if (!sesion.user) throw new Error('Tu sesión expiró. Vuelve a ingresar con tu RUT.');
+      const { data, error } = await supabaseMovil!
+        .from('tickets_alerta')
+        .insert({
+          estudiante_id: sesion.user.id,
+          motivo: motivo.slice(0, 500),
+          subemocion,
+          nivel_semaforo: 'rojo',
+          prioridad: 'Crítica',
+        })
+        .select(SELECT_TICKET)
+        .single();
+      if (error || !data) throw new Error(mensajeError(error));
+      return ticketDesdeFila(data);
     }
 
-    // Fallback ticket
-    const fallbackTicket: AlertTicket = {
-      id: `TCK-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-      estudianteRut: this.currentStudent.rut,
-      estudianteNombre: this.currentStudent.nombre,
-      curso: this.currentStudent.curso,
-      motivo,
-      subemocion,
-      nivelSemaforo: 'rojo',
-      estado: 'Pendiente',
-      prioridad: 'Crítica',
-      timestamp: new Date().toISOString(),
-    };
-    return fallbackTicket;
+    const response = await fetch('/api/tickets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        estudianteRut: this.currentStudent.rut,
+        estudianteNombre: this.currentStudent.nombre,
+        curso: this.currentStudent.curso,
+        motivo,
+        subemocion,
+        nivelSemaforo: 'rojo',
+        prioridad: 'Crítica',
+      }),
+    });
+    if (!response.ok) throw new Error(`El servidor respondió ${response.status}`);
+    const data = await response.json();
+    if (!data.ticket) throw new Error('El servidor no devolvió el ticket');
+    return data.ticket as AlertTicket;
   }
 }
 

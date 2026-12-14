@@ -38,17 +38,27 @@ export const BotonAlertaModal: React.FC<BotonAlertaModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [ticketResult, setTicketResult] = useState<AlertTicket | null>(null);
   const [showHotlines, setShowHotlines] = useState(false);
+  const [envioMs, setEnvioMs] = useState<number | null>(null);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleEmitAlert = async () => {
     setIsSubmitting(true);
+    setErrorEnvio(null);
     const fullMotivo = detalles.trim() ? `${motivo} — "${detalles.trim()}"` : motivo;
+    const inicio = performance.now();
 
     try {
       const ticket = await mockService.emitAlertTicket(fullMotivo, 'Alerta Socioemocional');
+      setEnvioMs(Math.round(performance.now() - inicio));
       setTicketResult(ticket);
       onTicketEmitted?.(ticket);
+    } catch (e) {
+      setErrorEnvio(
+        `No se pudo enviar la alerta (${e instanceof Error ? e.message : 'error de conexión'}). ` +
+          'Intenta de nuevo o llama a Salud Responde 600 360 7777.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -56,6 +66,7 @@ export const BotonAlertaModal: React.FC<BotonAlertaModalProps> = ({
 
   const handleReset = () => {
     setTicketResult(null);
+    setErrorEnvio(null);
     setDetalles('');
     setMotivo('Necesito conversar con la Dupla Psicosocial');
     setShowHotlines(false);
@@ -102,7 +113,7 @@ export const BotonAlertaModal: React.FC<BotonAlertaModalProps> = ({
 
               <div>
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <Clock className="w-3 h-3" /> Emitido en 142 ms (&lt; 2s SLA)
+                  <Clock className="w-3 h-3" /> Enviado en {envioMs ?? '—'} ms (meta &lt; 2 s)
                 </span>
                 <h4 className="text-lg font-bold text-slate-800 font-heading mt-2">
                   ¡Tu solicitud fue enviada con éxito!
@@ -194,6 +205,12 @@ export const BotonAlertaModal: React.FC<BotonAlertaModalProps> = ({
                   className="w-full p-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500 bg-slate-50/50 resize-none"
                 />
               </div>
+
+              {errorEnvio && (
+                <div className="p-2.5 bg-rose-50 border border-rose-300 rounded-xl text-rose-800 text-xs font-semibold">
+                  {errorEnvio}
+                </div>
+              )}
 
               {/* Botón de Enviar Alerta */}
               <button

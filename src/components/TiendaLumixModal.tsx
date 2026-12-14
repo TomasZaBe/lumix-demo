@@ -22,17 +22,17 @@ export const TiendaLumixModal: React.FC<TiendaLumixModalProps> = ({
   onClose,
   onStateChange,
 }) => {
-  const [items, setItems] = useState<StoreItem[]>(mockService.getStoreItems());
-  const [coins, setCoins] = useState(mockService.getLumixState().coins);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
+  // Se leen en cada render para mostrar siempre la tienda y monedas del estudiante activo
+  const items: StoreItem[] = mockService.getStoreItems();
+  const coins = mockService.getLumixState().coins;
+
   const handleAction = (item: StoreItem) => {
     const res = mockService.buyOrEquipItem(item.id);
     setToastMessage(res.message);
-    setItems(mockService.getStoreItems());
-    setCoins(res.state.coins);
     onStateChange(res.state);
 
     setTimeout(() => {

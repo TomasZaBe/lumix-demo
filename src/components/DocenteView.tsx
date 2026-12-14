@@ -10,6 +10,8 @@
  */
 
 import React, { useState } from 'react';
+import { mockService } from '../services/mockService';
+import { supabaseHabilitado } from '../services/supabase';
 import {
   Users,
   ShieldAlert,
@@ -25,15 +27,32 @@ import {
 } from 'lucide-react';
 
 export const DocenteView: React.FC = () => {
+  const [tituloComunicado, setTituloComunicado] = useState('');
   const [nuevoComunicado, setNuevoComunicado] = useState('');
-  const [comunicadoEnviado, setComunicadoEnviado] = useState(false);
+  const [comunicadoEnviado, setComunicadoEnviado] = useState<string | null>(null);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  const [publicando, setPublicando] = useState(false);
 
-  const handleSendCourseNotice = (e: React.FormEvent) => {
+  const handleSendCourseNotice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nuevoComunicado.trim()) return;
-    setComunicadoEnviado(true);
-    setNuevoComunicado('');
-    setTimeout(() => setComunicadoEnviado(false), 3500);
+    if (!nuevoComunicado.trim() || !tituloComunicado.trim() || publicando) return;
+    setPublicando(true);
+    setErrorEnvio(null);
+    try {
+      const ms = await mockService.publicarComunicado(tituloComunicado, nuevoComunicado, 'curso', '1° Medio A');
+      setComunicadoEnviado(
+        supabaseHabilitado
+          ? `Comunicado publicado en ${ms} ms. Ya está en la app de los estudiantes del curso.`
+          : 'Comunicado publicado con éxito'
+      );
+      setTituloComunicado('');
+      setNuevoComunicado('');
+      setTimeout(() => setComunicadoEnviado(null), 5000);
+    } catch (err) {
+      setErrorEnvio(err instanceof Error ? err.message : 'No se pudo publicar el comunicado.');
+    } finally {
+      setPublicando(false);
+    }
   };
 
   return (
@@ -170,6 +189,13 @@ export const DocenteView: React.FC = () => {
             </p>
 
             <form onSubmit={handleSendCourseNotice} className="mt-3 space-y-2">
+              <input
+                value={tituloComunicado}
+                onChange={(e) => setTituloComunicado(e.target.value)}
+                maxLength={120}
+                placeholder="Título (ej: 📅 Jornada de vida saludable)"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50/50"
+              />
               <textarea
                 value={nuevoComunicado}
                 onChange={(e) => setNuevoComunicado(e.target.value)}
@@ -180,17 +206,22 @@ export const DocenteView: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={!nuevoComunicado.trim()}
+                disabled={!nuevoComunicado.trim() || !tituloComunicado.trim() || publicando}
                 className="w-full py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-teal-100 transition-all flex items-center justify-center gap-1.5"
               >
-                <Send className="w-3.5 h-3.5" /> Publicar en Bandeja de Curso
+                <Send className="w-3.5 h-3.5" /> {publicando ? 'Publicando...' : 'Publicar en Bandeja de Curso'}
               </button>
             </form>
           </div>
 
           {comunicadoEnviado && (
             <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-bold flex items-center gap-1.5 animate-fade-in">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Comunicado publicado con éxito
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> {comunicadoEnviado}
+            </div>
+          )}
+          {errorEnvio && (
+            <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 font-bold">
+              No se publicó: {errorEnvio}
             </div>
           )}
         </div>

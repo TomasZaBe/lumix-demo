@@ -21,31 +21,39 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
   const [rut, setRut] = useState('');
   const [secret, setSecret] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [ingresando, setIngresando] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const ingresar = async (r: string, s: string, t: 'estudiante' | 'apoderado') => {
     setError(null);
-    if (!rut.trim()) {
+    if (!r.trim()) {
       setError('Por favor, ingresa tu RUT.');
       return;
     }
-
-    const res = authService.loginMobile(rut, secret, tab);
-    if (res.success && res.user) {
-      onLoginSuccess(res.user);
-    } else {
-      setError(res.error || 'Credenciales inválidas.');
+    setIngresando(true);
+    try {
+      const res = await authService.loginMobile(r, s, t);
+      if (res.success && res.user) {
+        onLoginSuccess(res.user);
+      } else {
+        setError(res.error || 'Credenciales inválidas.');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo iniciar sesión.');
+    } finally {
+      setIngresando(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    ingresar(rut, secret, tab);
   };
 
   const handleQuickLogin = (demoRut: string, demoSecret: string, demoTab: 'estudiante' | 'apoderado') => {
     setTab(demoTab);
     setRut(demoRut);
     setSecret(demoSecret);
-    const res = authService.loginMobile(demoRut, demoSecret, demoTab);
-    if (res.success && res.user) {
-      onLoginSuccess(res.user);
-    }
+    ingresar(demoRut, demoSecret, demoTab);
   };
 
   return (
@@ -113,14 +121,14 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              {tab === 'estudiante' ? 'PIN de 4 dígitos (Demo: 1234):' : 'Contraseña (Demo: fenix2026):'}
+              {tab === 'estudiante' ? 'Contraseña (Demo: lumix1234):' : 'Contraseña (Demo: fenix2026):'}
             </label>
             <input
               type="password"
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
-              placeholder={tab === 'estudiante' ? '••••' : '••••••••'}
-              maxLength={tab === 'estudiante' ? 4 : 20}
+              placeholder="••••••••"
+              maxLength={40}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 bg-slate-50"
             />
           </div>
@@ -133,9 +141,10 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
 
           <button
             type="submit"
-            className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-1.5 active:scale-95"
+            disabled={ingresando}
+            className="w-full py-3 disabled:opacity-60 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-1.5 active:scale-95"
           >
-            <span>Ingresar a la App Móvil</span>
+            <span>{ingresando ? 'Verificando...' : 'Ingresar a la App Móvil'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
@@ -149,7 +158,7 @@ export const MobileLoginScreen: React.FC<MobileLoginScreenProps> = ({ onLoginSuc
           <div className="space-y-1.5">
             <button
               type="button"
-              onClick={() => handleQuickLogin('21.849.201-4', '1234', 'estudiante')}
+              onClick={() => handleQuickLogin('21.849.201-4', 'lumix1234', 'estudiante')}
               className="w-full text-left p-2 rounded-xl bg-indigo-50/80 hover:bg-indigo-100 text-indigo-900 text-[11px] font-medium flex items-center justify-between"
             >
               <span>🧑‍🎓 Lucas Tapia (1° Medio A)</span>

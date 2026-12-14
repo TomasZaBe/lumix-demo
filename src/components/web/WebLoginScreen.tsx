@@ -20,30 +20,38 @@ export const WebLoginScreen: React.FC<WebLoginScreenProps> = ({ onLoginSuccess }
   const [emailOrRut, setEmailOrRut] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [ingresando, setIngresando] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const ingresar = async (usuario: string, clave: string) => {
     setError(null);
-    if (!emailOrRut.trim()) {
+    if (!usuario.trim()) {
       setError('Por favor, ingresa tu correo institucional o RUT.');
       return;
     }
-
-    const res = authService.loginWeb(emailOrRut, password);
-    if (res.success && res.user) {
-      onLoginSuccess(res.user);
-    } else {
-      setError(res.error || 'Credenciales institucionales incorrectas.');
+    setIngresando(true);
+    try {
+      const res = await authService.loginWeb(usuario, clave);
+      if (res.success && res.user) {
+        onLoginSuccess(res.user);
+      } else {
+        setError(res.error || 'Credenciales institucionales incorrectas.');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo iniciar sesión.');
+    } finally {
+      setIngresando(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    ingresar(emailOrRut, password);
   };
 
   const handleQuickDemo = (userEmail: string, pass: string) => {
     setEmailOrRut(userEmail);
     setPassword(pass);
-    const res = authService.loginWeb(userEmail, pass);
-    if (res.success && res.user) {
-      onLoginSuccess(res.user);
-    }
+    ingresar(userEmail, pass);
   };
 
   return (
@@ -148,9 +156,10 @@ export const WebLoginScreen: React.FC<WebLoginScreenProps> = ({ onLoginSuccess }
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-1.5 active:scale-95"
+                disabled={ingresando}
+                className="w-full py-2.5 disabled:opacity-60 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-1.5 active:scale-95"
               >
-                <span>Acceder al Portal Web</span>
+                <span>{ingresando ? 'Verificando credenciales...' : 'Acceder al Portal Web'}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>

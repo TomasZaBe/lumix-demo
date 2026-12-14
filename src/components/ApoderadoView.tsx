@@ -4,7 +4,7 @@
  *
  * MÓDULO 1: Vista de Apoderados / Tutores Legales en la App Móvil
  * - Totalmente responsive y adaptado a pantallas de smartphone (Android / iOS)
- * - Visualización del estado general de la mascota de su pupilo (Lucas Tapia - 1° Medio A)
+ * - Visualización del estado general de la mascota de su pupilo
  * - Resguardo de privacidad: sólo métricas de bienestar y hábitos, sin invadir reflexiones íntimas (Ley N° 21.430)
  * - Comunicados institucionales dirigidos a la familia
  * - Cápsulas de crianza respetuosa y contención adolescente
