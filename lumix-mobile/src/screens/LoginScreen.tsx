@@ -9,6 +9,7 @@ import React, { useState } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { authService, ACCESOS_DEMO, MobileUser } from '../services/authService';
+import { formatearRut, validarRut, validarClave, RUT_LARGO_MAX, CLAVE_LARGO_MAX } from '../utils/rut';
 import { ServidorConfig } from '../components/ServidorConfig';
 import { colors } from '../theme';
 
@@ -25,8 +26,10 @@ export default function LoginScreen({ onLogin }: Props) {
 
   const ingresar = async (r = rut, s = secreto, t = tipo) => {
     if (ingresando) return;
-    if (!r.trim()) {
-      setError('Por favor, ingresa tu RUT.');
+    // Validación local antes de enviar nada a Supabase
+    const errorDatos = validarRut(r) ?? validarClave(s);
+    if (errorDatos) {
+      setError(errorDatos);
       return;
     }
     setError(null);
@@ -67,10 +70,11 @@ export default function LoginScreen({ onLogin }: Props) {
             <Text style={styles.label}>{tipo === 'estudiante' ? 'RUT del Estudiante:' : 'RUT del Apoderado:'}</Text>
             <TextInput
               style={styles.input}
-              placeholder="Ej: 21.849.201-4"
+              placeholder="Ej: 21.849.201-0"
               placeholderTextColor={colors.slate400}
               value={rut}
-              onChangeText={setRut}
+              onChangeText={(texto) => setRut(formatearRut(texto))}
+              maxLength={RUT_LARGO_MAX}
               autoCapitalize="characters"
               autoCorrect={false}
             />
@@ -83,6 +87,7 @@ export default function LoginScreen({ onLogin }: Props) {
               secureTextEntry
               value={secreto}
               onChangeText={setSecreto}
+              maxLength={CLAVE_LARGO_MAX}
               autoCapitalize="none"
               autoCorrect={false}
               onSubmitEditing={() => ingresar()}

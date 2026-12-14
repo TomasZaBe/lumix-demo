@@ -11,6 +11,7 @@
  */
 
 import { supabaseHabilitado, supabaseMovil, supabaseWeb, correoDesdeRut, mensajeError } from './supabase';
+import { validarRut, validarUsuario, validarClave } from '../utils/rut';
 
 export interface MobileUser {
   rut: string;
@@ -39,7 +40,7 @@ export const PADRON_MOVIL: {
 } = {
   estudiantes: [
     {
-      rut: '21.849.201-4',
+      rut: '21.849.201-0',
       nombre: 'Lucas Tapia González',
       rol: 'estudiante',
       curso: '1° Medio A',
@@ -47,7 +48,7 @@ export const PADRON_MOVIL: {
       pin: 'lumix1234',
     },
     {
-      rut: '21.482.901-3',
+      rut: '21.482.901-0',
       nombre: 'Constanza Morales Araya',
       rol: 'estudiante',
       curso: '1° Medio B',
@@ -55,7 +56,7 @@ export const PADRON_MOVIL: {
       pin: 'lumix1234',
     },
     {
-      rut: '22.091.314-K',
+      rut: '22.091.314-7',
       nombre: 'Sebastián Valenzuela Díaz',
       rol: 'estudiante',
       curso: '8° Básico A',
@@ -81,20 +82,20 @@ export const PADRON_MOVIL: {
   ],
   apoderados: [
     {
-      rut: '14.821.903-5',
+      rut: '14.821.903-6',
       nombre: 'Marcela González Silva',
       rol: 'apoderado',
-      pupiloRut: '21.849.201-4',
+      pupiloRut: '21.849.201-0',
       pupiloNombre: 'Lucas Tapia González',
       pupiloCurso: '1° Medio A',
       colegio: 'Colegio Fénix - Valparaíso',
       clave: 'fenix2026',
     },
     {
-      rut: '15.390.112-8',
+      rut: '15.390.112-0',
       nombre: 'Claudia Díaz Ruiz',
       rol: 'apoderado',
-      pupiloRut: '22.091.314-K',
+      pupiloRut: '22.091.314-7',
       pupiloNombre: 'Sebastián Valenzuela Díaz',
       pupiloCurso: '8° Básico A',
       colegio: 'Colegio Fénix - Valparaíso',
@@ -106,7 +107,7 @@ export const PADRON_MOVIL: {
 // Cuentas institucionales para el Portal Web
 export const USUARIOS_WEB: Array<WebUser & { clave: string }> = [
   {
-    rut: '13.782.110-2',
+    rut: '13.782.110-9',
     email: 'l.castro@colegiofenix.cl',
     nombre: 'Prof. Lorena Castro',
     cargo: 'Profesora Jefa 1° Medio A',
@@ -116,7 +117,7 @@ export const USUARIOS_WEB: Array<WebUser & { clave: string }> = [
     clave: 'docente123',
   },
   {
-    rut: '16.491.203-K',
+    rut: '16.491.203-5',
     email: 'm.soto@colegiofenix.cl',
     nombre: 'Psicóloga Macarena Soto',
     cargo: 'Dupla Psicosocial / Convivencia Escolar',
@@ -125,7 +126,7 @@ export const USUARIOS_WEB: Array<WebUser & { clave: string }> = [
     clave: 'dupla123',
   },
   {
-    rut: '11.902.431-7',
+    rut: '11.902.431-5',
     email: 'direccion@colegiofenix.cl',
     nombre: 'Directora Carmen Gloria Valdés',
     cargo: 'Equipo Directivo / UTP',
@@ -193,6 +194,9 @@ class AuthService {
 
   // --- APP MÓVIL AUTH (Estudiante y Apoderado) ---
   async loginMobile(rut: string, secret: string, tipo: 'estudiante' | 'apoderado'): Promise<Resultado<MobileUser>> {
+    // El servicio también valida (no solo el formulario): ningún RUT inválido llega a Supabase
+    const errorDatos = validarRut(rut) ?? validarClave(secret.trim());
+    if (errorDatos) return { success: false, error: errorDatos };
     const buscado = normalizarRut(rut);
     const estudiante = PADRON_MOVIL.estudiantes.find((e) => normalizarRut(e.rut) === buscado);
     const apoderado = PADRON_MOVIL.apoderados.find((a) => normalizarRut(a.rut) === buscado);
@@ -258,6 +262,9 @@ class AuthService {
 
   // --- PORTAL WEB AUTH (Docente, Dupla, Directivo) ---
   async loginWeb(emailOrRut: string, secret: string): Promise<Resultado<WebUser>> {
+    // El servicio también valida (no solo el formulario): nada inválido llega a Supabase
+    const errorDatos = validarUsuario(emailOrRut) ?? validarClave(secret);
+    if (errorDatos) return { success: false, error: errorDatos };
     const query = emailOrRut.trim().toLowerCase();
     const found = USUARIOS_WEB.find(
       (u) => u.email.toLowerCase() === query || normalizarRut(u.rut) === normalizarRut(query)

@@ -54,7 +54,7 @@ export default function LoginScreen({ navigation, onLogin }: any) {
         <TouchableOpacity onPress={() => setTab('estudiante')}><Text>Estudiante</Text></TouchableOpacity>
         <TouchableOpacity onPress={() => setTab('apoderado')}><Text>Apoderado</Text></TouchableOpacity>
       </View>
-      <TextInput placeholder="RUT (ej: 21.849.201-4)" value={rut} onChangeText={setRut} />
+      <TextInput placeholder="RUT (ej: 21.849.201-0)" value={rut} onChangeText={setRut} />
       <TextInput placeholder="PIN / Clave" secureTextEntry value={secret} onChangeText={setSecret} />
       <TouchableOpacity onPress={handleLogin}><Text>Ingresar a la App Móvil</Text></TouchableOpacity>
     </SafeAreaView>

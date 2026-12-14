@@ -8,6 +8,7 @@
 
 import { supabaseWeb, correoDesdeRut, mensajeError } from './supabase';
 import type { WebUser } from './tipos';
+import { validarUsuario, validarClave } from '../utils/rut';
 
 export type { WebUser };
 
@@ -15,7 +16,7 @@ export type { WebUser };
 // Las contraseñas viven solo en Supabase Auth.
 export const USUARIOS_WEB: WebUser[] = [
   {
-    rut: '13.782.110-2',
+    rut: '13.782.110-9',
     email: 'l.castro@colegiofenix.cl',
     nombre: 'Prof. Lorena Castro',
     cargo: 'Profesora Jefa 1° Medio A',
@@ -24,7 +25,7 @@ export const USUARIOS_WEB: WebUser[] = [
     colegio: 'Colegio Fénix - Valparaíso',
   },
   {
-    rut: '16.491.203-K',
+    rut: '16.491.203-5',
     email: 'm.soto@colegiofenix.cl',
     nombre: 'Psicóloga Macarena Soto',
     cargo: 'Dupla Psicosocial / Convivencia Escolar',
@@ -32,7 +33,7 @@ export const USUARIOS_WEB: WebUser[] = [
     colegio: 'Colegio Fénix - Valparaíso',
   },
   {
-    rut: '11.902.431-7',
+    rut: '11.902.431-5',
     email: 'direccion@colegiofenix.cl',
     nombre: 'Directora Carmen Gloria Valdés',
     cargo: 'Equipo Directivo / UTP',
@@ -81,6 +82,9 @@ class AuthService {
   }
 
   async loginWeb(emailOrRut: string, secret: string): Promise<Resultado<WebUser>> {
+    // El servicio también valida (no solo el formulario): nada inválido llega a Supabase
+    const errorDatos = validarUsuario(emailOrRut) ?? validarClave(secret);
+    if (errorDatos) return { success: false, error: errorDatos };
     const query = emailOrRut.trim().toLowerCase();
     const found = USUARIOS_WEB.find(
       (u) => u.email.toLowerCase() === query || normalizarRut(u.rut) === normalizarRut(query)

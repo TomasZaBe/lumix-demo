@@ -11,6 +11,7 @@
 import React, { useState } from 'react';
 import { Shield, Lock, Mail, ArrowRight, GraduationCap, Users, HeartHandshake } from 'lucide-react';
 import { authService, WebUser } from '../services/authService';
+import { formatearUsuario, validarUsuario, validarClave, USUARIO_LARGO_MAX, CLAVE_LARGO_MAX } from '../utils/rut';
 
 interface WebLoginScreenProps {
   onLoginSuccess: (user: WebUser) => void;
@@ -24,8 +25,10 @@ export const WebLoginScreen: React.FC<WebLoginScreenProps> = ({ onLoginSuccess }
 
   const ingresar = async (usuario: string, clave: string) => {
     setError(null);
-    if (!usuario.trim()) {
-      setError('Por favor, ingresa tu correo institucional o RUT.');
+    // Validación local antes de enviar nada a Supabase
+    const errorDatos = validarUsuario(usuario) ?? validarClave(clave);
+    if (errorDatos) {
+      setError(errorDatos);
       return;
     }
     setIngresando(true);
@@ -125,8 +128,10 @@ export const WebLoginScreen: React.FC<WebLoginScreenProps> = ({ onLoginSuccess }
                   <input
                     type="text"
                     value={emailOrRut}
-                    onChange={(e) => setEmailOrRut(e.target.value)}
-                    placeholder="ejemplo@colegiofenix.cl o 13.782.110-2"
+                    onChange={(e) => setEmailOrRut(formatearUsuario(e.target.value))}
+                    maxLength={USUARIO_LARGO_MAX}
+                    autoComplete="username"
+                    placeholder="ejemplo@colegiofenix.cl o 13.782.110-9"
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-500"
                   />
                 </div>
@@ -142,6 +147,8 @@ export const WebLoginScreen: React.FC<WebLoginScreenProps> = ({ onLoginSuccess }
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    maxLength={CLAVE_LARGO_MAX}
+                    autoComplete="current-password"
                     placeholder="••••••••"
                     className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-500"
                   />
