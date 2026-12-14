@@ -2,7 +2,7 @@
  * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/App.tsx
  *
- * App Android/iOS de Lumix para Estudiantes y Apoderados.
+ * App Android/iOS de Lumix para Estudiantes, Apoderados y Funcionarios (Dupla Psicosocial y docentes).
  * Al abrir recupera la sesión guardada y activa al estudiante correcto
  * (el propio estudiante, o el pupilo si entró un apoderado) antes de mostrar su pantalla.
  */
@@ -14,6 +14,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import LoginScreen from './src/screens/LoginScreen';
 import EstudianteHomeScreen from './src/screens/EstudianteHomeScreen';
 import ApoderadoHomeScreen from './src/screens/ApoderadoHomeScreen';
+import DuplaHomeScreen from './src/screens/DuplaHomeScreen';
+import DocenteHomeScreen from './src/screens/DocenteHomeScreen';
 import { authService, MobileUser } from './src/services/authService';
 import { mockService } from './src/services/mockService';
 import { cargarServidorGuardado } from './src/config';
@@ -59,6 +61,10 @@ export default function App() {
       ) : user.rol === 'estudiante' ? (
         // key: al cambiar de estudiante se crea una pantalla nueva con su propio estado
         <EstudianteHomeScreen key={user.rut} onLogout={logout} />
+      ) : user.rol === 'convivencia' ? (
+        <DuplaHomeScreen key={user.rut} user={user} onLogout={logout} />
+      ) : user.rol === 'docente' ? (
+        <DocenteHomeScreen key={user.rut} user={user} onLogout={logout} />
       ) : (
         <ApoderadoHomeScreen key={user.rut} user={user} onLogout={logout} />
       )}
