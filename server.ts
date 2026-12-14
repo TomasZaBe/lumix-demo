@@ -37,6 +37,12 @@ const ai = new GoogleGenAI({
   },
 });
 
+// Modelos del chat en orden de preferencia, con el tiempo máximo de espera de cada uno.
+const MODELOS_CHAT = [
+  { modelo: 'gemini-3.8-flash', esperaMs: 6000 },
+  { modelo: 'gemini-3.5-flash-lite', esperaMs: 15000 },
+];
+
 // System prompt for Lumix el Hipopótamo based on SRS & Chilean school coexistence protocols
 const LUMIX_SYSTEM_PROMPT = `Eres Lumix, la mascota virtual socioemocional y confidente del Colegio Fénix (Valparaíso, Chile).
 Eres un hipopótamo joven, empático, protector y cariñoso.
@@ -165,22 +171,37 @@ app.post('/api/lumix/chat', async (req: Request, res: Response) => {
       },
     ];
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: formattedContents,
-      config: {
-        systemInstruction: LUMIX_SYSTEM_PROMPT,
-        temperature: 0.2, // Consistent, calm, non-hallucinatory
-      },
-    });
+    // Se prueba primero el modelo principal; si está saturado (503) o tarda demasiado,
+    // se usa el modelo liviano para que el estudiante no se quede esperando.
+    let ultimoError: unknown;
+    for (const { modelo, esperaMs } of MODELOS_CHAT) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelo,
+          contents: formattedContents,
+          config: {
+            systemInstruction: LUMIX_SYSTEM_PROMPT,
+            temperature: 0.2, // Consistent, calm, non-hallucinatory
+            abortSignal: AbortSignal.timeout(esperaMs),
+          },
+        });
 
-    const reply = response.text || 'Lumix te escucha con mucho cariño. Estoy aquí para acompañarte siempre.';
+        // La app muestra texto plano: se quitan las marcas de negrita/cursiva de Markdown.
+        const reply = (response.text || 'Lumix te escucha con mucho cariño. Estoy aquí para acompañarte siempre.')
+          .replace(/\*\*(.+?)\*\*/g, '$1')
+          .replace(/(^|\s)\*(\S.*?\S|\S)\*(?=\s|[.,;:!?]|$)/g, '$1$2');
 
-    return res.json({
-      reply,
-      suggestAlert: isCrisis,
-      source: 'gemini-3.8-flash',
-    });
+        return res.json({
+          reply,
+          suggestAlert: isCrisis,
+          source: modelo,
+        });
+      } catch (error) {
+        ultimoError = error;
+        console.warn(`[LUMIX CHAT] ${modelo} no respondió: ${error instanceof Error ? error.message.slice(0, 120) : error}`);
+      }
+    }
+    throw ultimoError;
   } catch (error: any) {
     console.error('Error en /api/lumix/chat:', error);
     return res.json({
