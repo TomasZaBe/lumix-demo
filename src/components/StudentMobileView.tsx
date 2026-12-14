@@ -35,6 +35,7 @@ interface StudentMobileViewProps {
   onOpenTips: () => void;
   onOpenTienda: () => void;
   onOpenComunicados: () => void;
+  comunicadosNoLeidos?: number;
   lumixState: LumixState;
   onStateUpdate: (state: LumixState) => void;
   onLogout?: () => void;
@@ -47,6 +48,7 @@ export const StudentMobileView: React.FC<StudentMobileViewProps> = ({
   onOpenTips,
   onOpenTienda,
   onOpenComunicados,
+  comunicadosNoLeidos = 0,
   lumixState,
   onStateUpdate,
   onLogout,
@@ -108,7 +110,11 @@ export const StudentMobileView: React.FC<StudentMobileViewProps> = ({
             className="relative p-1.5 rounded-full text-slate-600 hover:bg-slate-100 transition-colors"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+            {comunicadosNoLeidos > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-rose-500 text-white text-[9px] font-bold leading-[15px] text-center">
+                {comunicadosNoLeidos}
+              </span>
+            )}
           </button>
 
           {/* Logout button */}

@@ -5,7 +5,12 @@
  * Gestión de autenticación separada:
  * 1. APP MÓVIL (React Native / Expo): Estudiantes y Apoderados (Autenticación por RUT sin pedir correos a menores)
  * 2. PORTAL WEB (React / Vite): Docentes, Dupla Psicosocial y Equipo Directivo / UTP
+ *
+ * Con Supabase configurado (.env.local), el RUT y la contraseña se validan en Supabase Auth y el rol
+ * se lee de la tabla perfiles (cargada desde el padrón escolar). Sin Supabase, se usa el padrón local.
  */
+
+import { supabaseHabilitado, supabaseMovil, supabaseWeb, correoDesdeRut, mensajeError } from './supabase';
 
 export interface MobileUser {
   rut: string;
@@ -39,7 +44,7 @@ export const PADRON_MOVIL: {
       rol: 'estudiante',
       curso: '1° Medio A',
       colegio: 'Colegio Fénix - Valparaíso',
-      pin: '1234',
+      pin: 'lumix1234',
     },
     {
       rut: '21.482.901-3',
@@ -47,7 +52,7 @@ export const PADRON_MOVIL: {
       rol: 'estudiante',
       curso: '1° Medio B',
       colegio: 'Colegio Fénix - Valparaíso',
-      pin: '1234',
+      pin: 'lumix1234',
     },
     {
       rut: '22.091.314-K',
@@ -55,7 +60,23 @@ export const PADRON_MOVIL: {
       rol: 'estudiante',
       curso: '8° Básico A',
       colegio: 'Colegio Fénix - Valparaíso',
-      pin: '1234',
+      pin: 'lumix1234',
+    },
+    {
+      rut: '22.315.478-6',
+      nombre: 'Valentina Rojas Fuentes',
+      rol: 'estudiante',
+      curso: '1° Medio A',
+      colegio: 'Colegio Fénix - Valparaíso',
+      pin: 'lumix1234',
+    },
+    {
+      rut: '22.140.663-K',
+      nombre: 'Matías Herrera Castillo',
+      rol: 'estudiante',
+      curso: '1° Medio B',
+      colegio: 'Colegio Fénix - Valparaíso',
+      pin: 'lumix1234',
     },
   ],
   apoderados: [
@@ -114,6 +135,16 @@ export const USUARIOS_WEB: Array<WebUser & { clave: string }> = [
   },
 ];
 
+type Resultado<T> = { success: boolean; user?: T; error?: string };
+
+const normalizarRut = (rut: string) => rut.replace(/[.\-\s]/g, '').toUpperCase();
+
+const CARGO_POR_ROL: Record<WebUser['rol'], string> = {
+  docente: 'Docente',
+  dupla: 'Dupla Psicosocial / Convivencia Escolar',
+  directivo: 'Equipo Directivo / UTP',
+};
+
 class AuthService {
   private mobileSession: MobileUser | null = null;
   private webSession: WebUser | null = null;
@@ -122,71 +153,100 @@ class AuthService {
     this.loadSessions();
   }
 
+  // La sesión web vive en sessionStorage (igual que la sesión de Supabase del portal)
   private loadSessions() {
     try {
       const mob = localStorage.getItem('lumix_mobile_session');
       if (mob) this.mobileSession = JSON.parse(mob);
-      const web = localStorage.getItem('lumix_web_session');
+      const web = sessionStorage.getItem('lumix_web_session');
       if (web) this.webSession = JSON.parse(web);
     } catch {
       // ignore
     }
   }
 
-  // --- APP MÓVIL AUTH (Estudiante y Apoderado) ---
-  loginMobile(
-    rut: string,
-    secret: string,
-    tipo: 'estudiante' | 'apoderado'
-  ): { success: boolean; user?: MobileUser; error?: string } {
-    const cleanRut = rut.trim().toUpperCase();
+  private guardarMovil(user: MobileUser): Resultado<MobileUser> {
+    this.mobileSession = user;
+    try {
+      localStorage.setItem('lumix_mobile_session', JSON.stringify(user));
+    } catch {}
+    return { success: true, user };
+  }
 
-    if (tipo === 'estudiante') {
-      const found = PADRON_MOVIL.estudiantes.find(
-        (e) => e.rut.toUpperCase() === cleanRut || e.rut.replace(/\./g, '').replace('-', '').toUpperCase() === cleanRut.replace(/\./g, '').replace('-', '')
-      );
-      if (!found) {
-        return { success: false, error: 'RUT no encontrado en el Padrón Escolar del Colegio Fénix.' };
+  private guardarWeb(user: WebUser): Resultado<WebUser> {
+    this.webSession = user;
+    try {
+      sessionStorage.setItem('lumix_web_session', JSON.stringify(user));
+    } catch {}
+    return { success: true, user };
+  }
+
+  // Descarta las sesiones guardadas si Supabase ya no tiene una sesión válida (expiró o se cerró)
+  async sincronizarSesiones(): Promise<{ mobile: MobileUser | null; web: WebUser | null }> {
+    if (supabaseHabilitado) {
+      const [movil, web] = await Promise.all([supabaseMovil!.auth.getSession(), supabaseWeb!.auth.getSession()]);
+      if (!movil.data.session && this.mobileSession) this.logoutMobile();
+      if (!web.data.session && this.webSession) this.logoutWeb();
+    }
+    return { mobile: this.mobileSession, web: this.webSession };
+  }
+
+  // --- APP MÓVIL AUTH (Estudiante y Apoderado) ---
+  async loginMobile(rut: string, secret: string, tipo: 'estudiante' | 'apoderado'): Promise<Resultado<MobileUser>> {
+    const buscado = normalizarRut(rut);
+    const estudiante = PADRON_MOVIL.estudiantes.find((e) => normalizarRut(e.rut) === buscado);
+    const apoderado = PADRON_MOVIL.apoderados.find((a) => normalizarRut(a.rut) === buscado);
+
+    if (supabaseHabilitado) {
+      const { data, error } = await supabaseMovil!.auth.signInWithPassword({
+        email: correoDesdeRut(rut),
+        password: secret.trim(),
+      });
+      if (error || !data.user) return { success: false, error: mensajeError(error) };
+
+      const { data: perfil, error: errPerfil } = await supabaseMovil!
+        .from('perfiles')
+        .select('rut, nombre, rol, curso')
+        .eq('id', data.user.id)
+        .single();
+      if (errPerfil || !perfil || perfil.rol !== tipo) {
+        await supabaseMovil!.auth.signOut();
+        return {
+          success: false,
+          error: errPerfil
+            ? mensajeError(errPerfil)
+            : `Esta cuenta no es de ${tipo === 'estudiante' ? 'estudiante' : 'apoderado'}.`,
+        };
       }
-      if (secret && found.pin !== secret && secret !== '1234') {
-        return { success: false, error: 'PIN de acceso incorrecto (Demo: 1234).' };
-      }
-      this.mobileSession = {
-        rut: found.rut,
-        nombre: found.nombre,
-        rol: 'estudiante',
-        curso: found.curso,
-        colegio: found.colegio,
-      };
-    } else {
-      const found = PADRON_MOVIL.apoderados.find(
-        (a) => a.rut.toUpperCase() === cleanRut || a.rut.replace(/\./g, '').replace('-', '').toUpperCase() === cleanRut.replace(/\./g, '').replace('-', '')
-      );
-      if (!found) {
-        return { success: false, error: 'RUT de apoderado no registrado en el sistema.' };
-      }
-      if (secret && found.clave !== secret && secret !== 'fenix2026') {
-        return { success: false, error: 'Clave incorrecta (Demo: fenix2026).' };
-      }
-      this.mobileSession = {
-        rut: found.rut,
-        nombre: found.nombre,
-        rol: 'apoderado',
-        pupiloNombre: found.pupiloNombre,
-        pupiloCurso: found.pupiloCurso,
-        colegio: found.colegio,
-      };
+
+      return this.guardarMovil({
+        rut: perfil.rut,
+        nombre: perfil.nombre,
+        rol: tipo,
+        curso: perfil.curso ?? undefined,
+        // El apoderado no puede leer el perfil del pupilo (RLS): el nombre se muestra desde el padrón de la demo
+        pupiloNombre: apoderado?.pupiloNombre,
+        pupiloCurso: apoderado?.pupiloCurso,
+        colegio: 'Colegio Fénix - Valparaíso',
+      });
     }
 
-    try {
-      localStorage.setItem('lumix_mobile_session', JSON.stringify(this.mobileSession));
-    } catch {}
+    if (tipo === 'estudiante') {
+      if (!estudiante) return { success: false, error: 'RUT no encontrado en el Padrón Escolar del Colegio Fénix.' };
+      if (estudiante.pin !== secret.trim()) return { success: false, error: 'Contraseña incorrecta (Demo: lumix1234).' };
+      const { pin, ...user } = estudiante;
+      return this.guardarMovil(user);
+    }
 
-    return { success: true, user: this.mobileSession };
+    if (!apoderado) return { success: false, error: 'RUT de apoderado no registrado en el sistema.' };
+    if (apoderado.clave !== secret.trim()) return { success: false, error: 'Clave incorrecta (Demo: fenix2026).' };
+    const { clave, pupiloRut, ...user } = apoderado;
+    return this.guardarMovil(user);
   }
 
   logoutMobile() {
     this.mobileSession = null;
+    supabaseMovil?.auth.signOut().catch(() => {});
     try {
       localStorage.removeItem('lumix_mobile_session');
     } catch {}
@@ -197,17 +257,49 @@ class AuthService {
   }
 
   // --- PORTAL WEB AUTH (Docente, Dupla, Directivo) ---
-  loginWeb(
-    emailOrRut: string,
-    secret: string
-  ): { success: boolean; user?: WebUser; error?: string } {
+  async loginWeb(emailOrRut: string, secret: string): Promise<Resultado<WebUser>> {
     const query = emailOrRut.trim().toLowerCase();
     const found = USUARIOS_WEB.find(
-      (u) =>
-        u.email.toLowerCase() === query ||
-        u.rut.toLowerCase() === query ||
-        u.rut.replace(/\./g, '').replace('-', '').toLowerCase() === query.replace(/\./g, '').replace('-', '')
+      (u) => u.email.toLowerCase() === query || normalizarRut(u.rut) === normalizarRut(query)
     );
+
+    if (supabaseHabilitado) {
+      // El correo institucional de la demo se traduce a su RUT; la cuenta de Supabase se identifica por RUT
+      const rut = query.includes('@') ? found?.rut : emailOrRut.trim();
+      if (!rut) return { success: false, error: 'Usuario institucional no encontrado. Ingrese su RUT.' };
+
+      const { data, error } = await supabaseWeb!.auth.signInWithPassword({
+        email: correoDesdeRut(rut),
+        password: secret,
+      });
+      if (error || !data.user) return { success: false, error: mensajeError(error) };
+
+      const { data: perfil, error: errPerfil } = await supabaseWeb!
+        .from('perfiles')
+        .select('rut, nombre, rol, curso')
+        .eq('id', data.user.id)
+        .single();
+      const rol: WebUser['rol'] | null =
+        perfil?.rol === 'convivencia' ? 'dupla' : perfil?.rol === 'docente' || perfil?.rol === 'directivo' ? perfil.rol : null;
+      if (errPerfil || !perfil || !rol) {
+        await supabaseWeb!.auth.signOut();
+        return {
+          success: false,
+          error: errPerfil ? mensajeError(errPerfil) : 'Esta cuenta es de la App Móvil, no del portal institucional.',
+        };
+      }
+
+      const institucional = USUARIOS_WEB.find((u) => normalizarRut(u.rut) === normalizarRut(perfil.rut));
+      return this.guardarWeb({
+        rut: perfil.rut,
+        email: institucional?.email ?? data.user.email ?? '',
+        nombre: perfil.nombre,
+        cargo: institucional?.cargo ?? CARGO_POR_ROL[rol],
+        rol,
+        cursoAsignado: perfil.curso ?? undefined,
+        colegio: 'Colegio Fénix - Valparaíso',
+      });
+    }
 
     if (!found) {
       return {
@@ -215,32 +307,18 @@ class AuthService {
         error: 'Usuario institucional no encontrado. Ingrese correo @colegiofenix.cl o RUT.',
       };
     }
-
-    if (secret && found.clave !== secret && secret !== '123') {
+    if (found.clave !== secret) {
       return { success: false, error: 'Contraseña institucional incorrecta.' };
     }
-
-    this.webSession = {
-      rut: found.rut,
-      email: found.email,
-      nombre: found.nombre,
-      cargo: found.cargo,
-      rol: found.rol,
-      cursoAsignado: found.cursoAsignado,
-      colegio: found.colegio,
-    };
-
-    try {
-      localStorage.setItem('lumix_web_session', JSON.stringify(this.webSession));
-    } catch {}
-
-    return { success: true, user: this.webSession };
+    const { clave, ...user } = found;
+    return this.guardarWeb(user);
   }
 
   logoutWeb() {
     this.webSession = null;
+    supabaseWeb?.auth.signOut().catch(() => {});
     try {
-      localStorage.removeItem('lumix_web_session');
+      sessionStorage.removeItem('lumix_web_session');
     } catch {}
   }
 

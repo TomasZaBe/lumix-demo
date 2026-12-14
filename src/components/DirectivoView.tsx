@@ -10,6 +10,8 @@
  */
 
 import React, { useState } from 'react';
+import { mockService } from '../services/mockService';
+import { supabaseHabilitado } from '../services/supabase';
 import {
   GraduationCap,
   TrendingUp,
@@ -40,15 +42,32 @@ const NIVELES_DATA: NivelStats[] = [
 ];
 
 export const DirectivoView: React.FC = () => {
+  const [comunicadoTitulo, setComunicadoTitulo] = useState('');
   const [comunicadoTexto, setComunicadoTexto] = useState('');
-  const [comunicadoEnviado, setComunicadoEnviado] = useState(false);
+  const [comunicadoEnviado, setComunicadoEnviado] = useState<string | null>(null);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  const [publicando, setPublicando] = useState(false);
 
-  const handleEmitMassNotice = (e: React.FormEvent) => {
+  const handleEmitMassNotice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!comunicadoTexto.trim()) return;
-    setComunicadoEnviado(true);
-    setComunicadoTexto('');
-    setTimeout(() => setComunicadoEnviado(false), 3500);
+    if (!comunicadoTexto.trim() || !comunicadoTitulo.trim() || publicando) return;
+    setPublicando(true);
+    setErrorEnvio(null);
+    try {
+      const ms = await mockService.publicarComunicado(comunicadoTitulo, comunicadoTexto, 'general');
+      setComunicadoEnviado(
+        supabaseHabilitado
+          ? `Comunicado institucional publicado en ${ms} ms para todos los estudiantes y apoderados del Colegio Fénix.`
+          : 'Comunicado institucional enviado a los 600 alumnos y apoderados del Colegio Fénix.'
+      );
+      setComunicadoTitulo('');
+      setComunicadoTexto('');
+      setTimeout(() => setComunicadoEnviado(null), 5000);
+    } catch (err) {
+      setErrorEnvio(err instanceof Error ? err.message : 'No se pudo publicar el comunicado.');
+    } finally {
+      setPublicando(false);
+    }
   };
 
   return (
@@ -185,6 +204,13 @@ export const DirectivoView: React.FC = () => {
         </div>
 
         <form onSubmit={handleEmitMassNotice} className="space-y-3 pt-1">
+          <input
+            value={comunicadoTitulo}
+            onChange={(e) => setComunicadoTitulo(e.target.value)}
+            maxLength={120}
+            placeholder="Título (ej: 📢 Día de la Convivencia Escolar)"
+            className="w-full p-3 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50/50"
+          />
           <textarea
             value={comunicadoTexto}
             onChange={(e) => setComunicadoTexto(e.target.value)}
@@ -199,18 +225,23 @@ export const DirectivoView: React.FC = () => {
             </span>
             <button
               type="submit"
-              disabled={!comunicadoTexto.trim()}
+              disabled={!comunicadoTexto.trim() || !comunicadoTitulo.trim() || publicando}
               className="py-2.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold text-xs shadow-md transition-all"
             >
-              Emitir Comunicado Masivo
+              {publicando ? 'Publicando...' : 'Emitir Comunicado Masivo'}
             </button>
           </div>
         </form>
 
         {comunicadoEnviado && (
           <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-bold flex items-center gap-2 animate-fade-in">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            Comunicado institucional enviado a los 600 alumnos y apoderados del Colegio Fénix.
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            {comunicadoEnviado}
+          </div>
+        )}
+        {errorEnvio && (
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 font-bold">
+            No se publicó: {errorEnvio}
           </div>
         )}
       </div>

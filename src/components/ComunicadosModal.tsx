@@ -8,18 +8,30 @@
  * - Clasificación por tipo: Convivencia Escolar, Curso, General Institucional
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Bell, ShieldCheck, CheckCheck, Megaphone, Calendar } from 'lucide-react';
 import { mockService, Comunicado } from '../services/mockService';
 
 interface ComunicadosModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onRead?: () => void;
 }
 
-export const ComunicadosModal: React.FC<ComunicadosModalProps> = ({ isOpen, onClose }) => {
+export const ComunicadosModal: React.FC<ComunicadosModalProps> = ({ isOpen, onClose, onRead }) => {
   const [comunicados, setComunicados] = useState<Comunicado[]>(mockService.getComunicados());
   const [selectedComunicado, setSelectedComunicado] = useState<Comunicado | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+
+  // Al abrir, trae la bandeja actualizada (Supabase) o la de ejemplo (modo local)
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorCarga(null);
+    mockService
+      .cargarComunicados()
+      .then(setComunicados)
+      .catch((e: Error) => setErrorCarga(e.message));
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -27,6 +39,7 @@ export const ComunicadosModal: React.FC<ComunicadosModalProps> = ({ isOpen, onCl
     mockService.markComunicadoAsRead(item.id);
     setSelectedComunicado(item);
     setComunicados(mockService.getComunicados());
+    onRead?.();
   };
 
   return (
@@ -87,7 +100,16 @@ export const ComunicadosModal: React.FC<ComunicadosModalProps> = ({ isOpen, onCl
             </div>
           ) : (
             /* Lista de Comunicados */
-            comunicados.map((item) => (
+            <>
+            {errorCarga && (
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2">
+                No se pudo actualizar la bandeja: {errorCarga}
+              </p>
+            )}
+            {comunicados.length === 0 && !errorCarga && (
+              <p className="text-xs text-slate-400 text-center py-6">Aún no hay comunicados para tu curso.</p>
+            )}
+            {comunicados.map((item) => (
               <div
                 key={item.id}
                 onClick={() => handleRead(item)}
@@ -113,7 +135,8 @@ export const ComunicadosModal: React.FC<ComunicadosModalProps> = ({ isOpen, onCl
                   {item.mensaje}
                 </p>
               </div>
-            ))
+            ))}
+            </>
           )}
         </div>
       </div>

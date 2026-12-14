@@ -12,6 +12,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { X, CheckCircle2, Smile, AlertTriangle, Frown, Sparkles, Clock, Heart } from 'lucide-react';
 import { mockService, semaforoRespondidoHoy } from '../services/mockService';
+import { supabaseHabilitado } from '../services/supabase';
 
 interface SemaforoModalProps {
   isOpen: boolean;
@@ -57,6 +58,7 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
   const [secondsElapsed, setSecondsElapsed] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [rewardAnimation, setRewardAnimation] = useState(false);
+  const [avisoEnvio, setAvisoEnvio] = useState<string | null>(null);
   // false cuando el estudiante solo está editando el check-in de hoy (sin nuevas recompensas)
   const [huboRecompensa, setHuboRecompensa] = useState(true);
 
@@ -85,30 +87,37 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
     setStep(3);
   };
 
-  const handleFinish = () => {
+  const handleFinish = async () => {
     if (!selectedNivel || !selectedSubemocion) return;
     setIsSubmitting(true);
     setHuboRecompensa(!yaRespondioHoy);
+    const subemocion = `${selectedSubemocion.nombre} (${selectedSubemocion.categoria})`;
 
-    // Save in mockService
-    mockService.registerSemaforo(
-      selectedNivel,
-      `${selectedSubemocion.nombre} (${selectedSubemocion.categoria})`,
-      nota.trim() || undefined
-    );
+    // Recompensas y racha en el dispositivo; el registro del colegio va a Supabase
+    mockService.registerSemaforo(selectedNivel, subemocion, nota.trim() || undefined);
+    let aviso: string | null = null;
+    try {
+      await mockService.enviarCheckin(selectedNivel, subemocion);
+    } catch (e) {
+      aviso = `Tu check-in quedó en este dispositivo, pero no llegó al colegio (${
+        e instanceof Error ? e.message : 'sin conexión'
+      }).`;
+    }
+    setAvisoEnvio(aviso);
 
     setTimeout(() => {
       setIsSubmitting(false);
       setRewardAnimation(true);
       setTimeout(() => {
         setRewardAnimation(false);
+        setAvisoEnvio(null);
         setStep(1);
         setSelectedNivel(null);
         setSelectedSubemocion(null);
         setNota('');
         onComplete();
         onClose();
-      }, 2000);
+      }, aviso ? 5000 : 2000);
     }, 450);
   };
 
@@ -169,6 +178,11 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
                   ? 'Lumix se siente muy acompañado y comprendido gracias a tu reporte diario.'
                   : 'Guardamos tu nuevo estado de hoy. Las recompensas se ganan una vez al día.'}
               </p>
+              {avisoEnvio && (
+                <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2 max-w-xs">
+                  {avisoEnvio}
+                </p>
+              )}
 
               {huboRecompensa && (
               <div className="flex items-center justify-center gap-3 pt-2">
@@ -347,6 +361,11 @@ export const SemaforoModal: React.FC<SemaforoModalProps> = ({ isOpen, onClose, o
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Nota o comentario para ti (Opcional):
                     </label>
+                    {supabaseHabilitado && (
+                      <p className="text-[10px] text-slate-500 mb-1">
+                        Tu color y situación los ve solo Convivencia Escolar. Esta nota queda solo en tu dispositivo.
+                      </p>
+                    )}
                     <textarea
                       value={nota}
                       onChange={(e) => setNota(e.target.value)}

@@ -19,7 +19,7 @@
  *    - Inspección de los repositorios separados `/lumix-mobile` y `/lumix-web`
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Smartphone,
   Globe,
@@ -27,7 +27,9 @@ import {
   Maximize2,
   Minimize2,
   ShieldAlert,
+  Megaphone,
 } from 'lucide-react';
+import { supabaseHabilitado, supabaseMovil } from './services/supabase';
 import { authService, MobileUser, WebUser, PADRON_MOVIL } from './services/authService';
 import { mockService, LumixState, AlertTicket } from './services/mockService';
 
@@ -71,6 +73,14 @@ export default function App() {
   });
   const [webUser, setWebUser] = useState<WebUser | null>(authService.getWebSession());
 
+  // Con Supabase, descarta las sesiones guardadas que ya no son válidas (expiradas o cerradas)
+  useEffect(() => {
+    authService.sincronizarSesiones().then(({ mobile, web }) => {
+      setMobileUser(mobile);
+      setWebUser(web);
+    });
+  }, []);
+
   // Pet state
   const [lumixState, setLumixState] = useState<LumixState>(mockService.getLumixState());
   const [isSimulatorMode, setIsSimulatorMode] = useState(true);
@@ -82,6 +92,33 @@ export default function App() {
   const [isTipsOpen, setIsTipsOpen] = useState(false);
   const [isTiendaOpen, setIsTiendaOpen] = useState(false);
   const [isComunicadosOpen, setIsComunicadosOpen] = useState(false);
+
+  // Comunicados: contador de no leídos y aviso cuando llega uno nuevo en vivo
+  const [comunicadosNoLeidos, setComunicadosNoLeidos] = useState(
+    mockService.getComunicados().filter((c) => !c.leido).length
+  );
+  const [comunicadoNuevo, setComunicadoNuevo] = useState<string | null>(null);
+
+  const contarNoLeidos = () => setComunicadosNoLeidos(mockService.getComunicados().filter((c) => !c.leido).length);
+
+  useEffect(() => {
+    if (mobileUser?.rol !== 'estudiante') return;
+    mockService.cargarComunicados().then(contarNoLeidos).catch(() => undefined);
+    if (!supabaseHabilitado) return;
+    // Realtime respeta RLS: solo llegan los comunicados generales y los de su curso
+    const canal = supabaseMovil!
+      .channel(`comunicados-${mobileUser.rut}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'comunicados' }, (payload) => {
+        const nuevo = payload.new as { titulo?: string; remitente_nombre?: string };
+        setComunicadoNuevo(`${nuevo.remitente_nombre ?? 'Colegio Fénix'}: ${nuevo.titulo ?? 'Nuevo comunicado'}`);
+        setTimeout(() => setComunicadoNuevo(null), 6000);
+        mockService.cargarComunicados().then(contarNoLeidos).catch(() => undefined);
+      })
+      .subscribe();
+    return () => {
+      supabaseMovil!.removeChannel(canal);
+    };
+  }, [mobileUser?.rut, mobileUser?.rol]);
 
   // Live alert notification popup
   const [lastEmittedAlert, setLastEmittedAlert] = useState<AlertTicket | null>(null);
@@ -191,10 +228,20 @@ export default function App() {
         <div className="fixed top-16 right-4 z-50 max-w-sm bg-rose-600 text-white p-3.5 rounded-2xl shadow-2xl border-2 border-white animate-bounce flex items-start gap-2.5">
           <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
           <div className="text-xs">
-            <p className="font-bold">🚨 ¡Alerta recibida en tiempo real (&lt; 2s)!</p>
+            <p className="font-bold">🚨 Alerta emitida a Convivencia Escolar</p>
             <p className="text-[11px] text-rose-100">
-              Folio {lastEmittedAlert.id} emitido. Puedes cambiar al "Portal Web" para ver su gestión en la Dupla Psicosocial.
+              Folio {lastEmittedAlert.id}. Cambia al "Portal Web" (Dupla Psicosocial) para verla llegar y gestionarla.
             </p>
+          </div>
+        </div>
+      )}
+
+      {comunicadoNuevo && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 max-w-sm bg-indigo-600 text-white p-3.5 rounded-2xl shadow-2xl border-2 border-white flex items-start gap-2.5 animate-fade-in">
+          <Megaphone className="w-5 h-5 shrink-0 mt-0.5" />
+          <div className="text-xs">
+            <p className="font-bold">📢 Nuevo comunicado</p>
+            <p className="text-[11px] text-indigo-100">{comunicadoNuevo}</p>
           </div>
         </div>
       )}
@@ -245,6 +292,7 @@ export default function App() {
                   onOpenTips={() => setIsTipsOpen(true)}
                   onOpenTienda={() => setIsTiendaOpen(true)}
                   onOpenComunicados={() => setIsComunicadosOpen(true)}
+                  comunicadosNoLeidos={comunicadosNoLeidos}
                   lumixState={lumixState}
                   onStateUpdate={setLumixState}
                   onLogout={handleMobileLogout}
@@ -315,6 +363,7 @@ export default function App() {
       <ComunicadosModal
         isOpen={isComunicadosOpen}
         onClose={() => setIsComunicadosOpen(false)}
+        onRead={contarNoLeidos}
       />
     </div>
   );
