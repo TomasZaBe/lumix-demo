@@ -5,6 +5,7 @@
  * Pantalla principal del Estudiante:
  * - Mascota Lumix con barras de Energía, Ánimo y XP; racha y monedas
  * - Semáforo diario, chat con Lumix, respiración 4-7-8, tienda y comunicados
+ * - Mini-juegos con Lumix: "Lumix Vuela" y "Memorice de emociones"
  * - Botón de Alerta Socioemocional ("🚨 Necesito hablar con alguien")
  */
 
@@ -19,6 +20,8 @@ import ChatModal from '../components/ChatModal';
 import TipsModal from '../components/TipsModal';
 import TiendaModal from '../components/TiendaModal';
 import ComunicadosModal from '../components/ComunicadosModal';
+import JuegoVueloModal from '../components/JuegoVueloModal';
+import MemoriceModal from '../components/MemoriceModal';
 import { mockService, LumixState, semaforoRespondidoHoy, AccionLumix } from '../services/mockService';
 import { colors } from '../theme';
 import { supabase } from '../supabase';
@@ -27,7 +30,7 @@ interface Props {
   onLogout: () => void;
 }
 
-type ModalAbierto = 'semaforo' | 'alerta' | 'chat' | 'tips' | 'tienda' | 'comunicados' | null;
+type ModalAbierto = 'semaforo' | 'alerta' | 'chat' | 'tips' | 'tienda' | 'comunicados' | 'vuelo' | 'memorice' | null;
 
 export default function EstudianteHomeScreen({ onLogout }: Props) {
   const student = mockService.getStudent();
@@ -168,6 +171,24 @@ export default function EstudianteHomeScreen({ onLogout }: Props) {
           </TouchableOpacity>
         </View>
 
+        {/* Mini-juegos */}
+        <View style={styles.grid}>
+          <TouchableOpacity style={styles.gridBtn} onPress={() => setModal('vuelo')}>
+            <Text style={[styles.gridIcon, { backgroundColor: colors.sky100 }]}>🎈</Text>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.gridTitle}>Lumix Vuela</Text>
+              <Text style={styles.gridSub}>Esquiva los lápices</Text>
+            </View>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.gridBtn} onPress={() => setModal('memorice')}>
+            <Text style={[styles.gridIcon, { backgroundColor: colors.amber100 }]}>🧠</Text>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.gridTitle}>Memorice</Text>
+              <Text style={styles.gridSub}>Emociones en pares</Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
         {/* Botón de alerta */}
         <TouchableOpacity style={styles.alertBtn} onPress={() => setModal('alerta')}>
           <Text style={styles.alertText}>🚨 Necesito hablar con alguien</Text>
@@ -180,6 +201,8 @@ export default function EstudianteHomeScreen({ onLogout }: Props) {
       <ChatModal visible={modal === 'chat'} onClose={cerrar} onOpenAlert={() => setModal('alerta')} />
       <TipsModal visible={modal === 'tips'} onClose={cerrar} onCompleteExercise={refrescar} />
       <TiendaModal visible={modal === 'tienda'} onClose={cerrar} onStateChange={setPet} />
+      <JuegoVueloModal visible={modal === 'vuelo'} onClose={cerrar} onStateChange={setPet} />
+      <MemoriceModal visible={modal === 'memorice'} onClose={cerrar} onStateChange={setPet} />
       <ComunicadosModal
         visible={modal === 'comunicados'}
         onClose={cerrar}

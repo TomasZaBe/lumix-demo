@@ -7,6 +7,7 @@
  * - Barras de Energía/Alimento (0-100%) y Ánimo/Felicidad (0-100%)
  * - Nivel, Experiencia (XP) y Racha de días
  * - Acceso a Semáforo Diario (< 45s), Chatbot Lumix, Tips 4-7-8, Tienda y Comunicados
+ * - Mini-juegos con Lumix: "Lumix Vuela" y "Memorice de emociones"
  * - Botón de Alerta Socioemocional ("🚨 Necesito hablar con alguien")
  */
 
@@ -35,6 +36,8 @@ interface StudentMobileViewProps {
   onOpenTips: () => void;
   onOpenTienda: () => void;
   onOpenComunicados: () => void;
+  onOpenVuelo: () => void;
+  onOpenMemorice: () => void;
   comunicadosNoLeidos?: number;
   lumixState: LumixState;
   onStateUpdate: (state: LumixState) => void;
@@ -48,6 +51,8 @@ export const StudentMobileView: React.FC<StudentMobileViewProps> = ({
   onOpenTips,
   onOpenTienda,
   onOpenComunicados,
+  onOpenVuelo,
+  onOpenMemorice,
   comunicadosNoLeidos = 0,
   lumixState,
   onStateUpdate,
@@ -299,6 +304,30 @@ export const StudentMobileView: React.FC<StudentMobileViewProps> = ({
             <div>
               <div className="text-xs font-bold text-slate-800">Respiración 4-7-8</div>
               <div className="text-[10px] text-slate-500">Pausas activas</div>
+            </div>
+          </button>
+        </div>
+
+        {/* Mini-juegos con Lumix */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            onClick={onOpenVuelo}
+            className="flex items-center gap-2.5 p-3 rounded-2xl bg-white border border-slate-200 shadow-2xs hover:shadow-xs hover:border-sky-200 transition-all text-left active:scale-[0.98]"
+          >
+            <div className="w-9 h-9 rounded-xl bg-sky-100 flex items-center justify-center shrink-0 text-lg">🎈</div>
+            <div>
+              <div className="text-xs font-bold text-slate-800">Lumix Vuela</div>
+              <div className="text-[10px] text-slate-500">Esquiva los lápices</div>
+            </div>
+          </button>
+          <button
+            onClick={onOpenMemorice}
+            className="flex items-center gap-2.5 p-3 rounded-2xl bg-white border border-slate-200 shadow-2xs hover:shadow-xs hover:border-amber-200 transition-all text-left active:scale-[0.98]"
+          >
+            <div className="w-9 h-9 rounded-xl bg-amber-100 flex items-center justify-center shrink-0 text-lg">🧠</div>
+            <div>
+              <div className="text-xs font-bold text-slate-800">Memorice</div>
+              <div className="text-[10px] text-slate-500">Emociones en pares</div>
             </div>
           </button>
         </div>

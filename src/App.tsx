@@ -49,6 +49,8 @@ import { ComunicadosModal } from './components/ComunicadosModal';
 import { WebLoginScreen } from './components/web/WebLoginScreen';
 import { WebPortalContainer } from './components/web/WebPortalContainer';
 import { CodeExplorerView } from './components/CodeExplorerView';
+import { JuegoVueloModal } from './components/JuegoVueloModal';
+import { MemoriceModal } from './components/MemoriceModal';
 
 type PlatformMode = 'mobile' | 'web' | 'architecture';
 
@@ -91,6 +93,7 @@ export default function App() {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isTipsOpen, setIsTipsOpen] = useState(false);
   const [isTiendaOpen, setIsTiendaOpen] = useState(false);
+  const [juegoAbierto, setJuegoAbierto] = useState<'vuelo' | 'memorice' | null>(null);
   const [isComunicadosOpen, setIsComunicadosOpen] = useState(false);
 
   // Comunicados: contador de no leídos y aviso cuando llega uno nuevo en vivo
@@ -292,6 +295,8 @@ export default function App() {
                   onOpenTips={() => setIsTipsOpen(true)}
                   onOpenTienda={() => setIsTiendaOpen(true)}
                   onOpenComunicados={() => setIsComunicadosOpen(true)}
+                  onOpenVuelo={() => setJuegoAbierto('vuelo')}
+                  onOpenMemorice={() => setJuegoAbierto('memorice')}
                   comunicadosNoLeidos={comunicadosNoLeidos}
                   lumixState={lumixState}
                   onStateUpdate={setLumixState}
@@ -359,6 +364,9 @@ export default function App() {
         onClose={() => setIsTiendaOpen(false)}
         onStateChange={setLumixState}
       />
+
+      <JuegoVueloModal isOpen={juegoAbierto === 'vuelo'} onClose={() => setJuegoAbierto(null)} onStateChange={setLumixState} />
+      <MemoriceModal isOpen={juegoAbierto === 'memorice'} onClose={() => setJuegoAbierto(null)} onStateChange={setLumixState} />
 
       <ComunicadosModal
         isOpen={isComunicadosOpen}
