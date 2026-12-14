@@ -85,7 +85,7 @@ export const WebPortalContainer: React.FC<WebPortalContainerProps> = ({ user, on
 
       {/* Main View Area */}
       <main className="flex-1 p-4 md:p-6">
-        {user.rol === 'docente' && <DocenteView />}
+        {user.rol === 'docente' && <DocenteView user={user} />}
         {user.rol === 'dupla' && <DuplaPsicosocialView />}
         {user.rol === 'directivo' && <DirectivoView />}
       </main>
