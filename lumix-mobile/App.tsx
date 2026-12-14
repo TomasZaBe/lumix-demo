@@ -26,7 +26,9 @@ export default function App() {
   // Activa en mockService la mascota del estudiante que corresponde a la sesión
   const activarSesion = async (u: MobileUser) => {
     const rut = authService.rutEstudianteDe(u);
-    if (rut) await mockService.setStudentByRut(rut);
+    const datosSesion =
+      u.rol === 'estudiante' ? { nombre: u.nombre, curso: u.curso } : u.pupiloNombre ? { nombre: u.pupiloNombre, curso: u.pupiloCurso } : undefined;
+    if (rut) await mockService.setStudentByRut(rut, datosSesion);
     setUser(u);
   };
 

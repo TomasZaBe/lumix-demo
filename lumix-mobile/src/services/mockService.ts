@@ -210,9 +210,14 @@ class MobileMockService {
     return { pet: `lumix_pet_state_${this.student.rut}`, store: `lumix_store_items_${this.student.rut}` };
   }
 
-  // Activa al estudiante y carga su mascota y tienda guardadas en el dispositivo
-  async setStudentByRut(rut: string): Promise<boolean> {
-    const found = PADRON_ESCOLAR.find((s) => s.rut === rut);
+  // Activa al estudiante y carga su mascota y tienda guardadas en el dispositivo.
+  // Si el RUT no está en el padrón de la demo (cuenta creada solo en Supabase), usa el nombre y curso de su sesión.
+  async setStudentByRut(rut: string, datosSesion?: { nombre: string; curso?: string }): Promise<boolean> {
+    const found =
+      PADRON_ESCOLAR.find((s) => s.rut === rut) ??
+      (datosSesion
+        ? { rut, nombre: datosSesion.nombre, curso: datosSesion.curso ?? 'Sin curso', apoderadoNombre: 'Sin apoderado registrado' }
+        : undefined);
     if (!found) return false;
     this.student = found;
     this.state = { ...INITIAL_LUMIX_STATE };
