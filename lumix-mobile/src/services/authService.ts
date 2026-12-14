@@ -112,15 +112,22 @@ class MobileAuthService {
           };
         }
 
+        // El apoderado no puede leer el perfil del pupilo (RLS). La función mis_pupilos entrega solo
+        // rut, nombre y curso de SUS pupilos; si falla, se usa el padrón local de la demo.
+        let pupilo: { rut: string; nombre: string; curso: string | null } | undefined;
+        if (tipo === 'apoderado') {
+          const { data: pupilos } = await supabase.rpc('mis_pupilos');
+          pupilo = Array.isArray(pupilos) ? pupilos[0] : undefined;
+        }
+
         return this.guardar({
           rut: perfil.rut,
           nombre: perfil.nombre,
           rol: tipo,
           curso: perfil.curso ?? undefined,
-          // El apoderado no puede leer el perfil del pupilo (RLS): sus datos se muestran desde el padrón de la demo
-          pupiloRut: apoderado?.pupiloRut,
-          pupiloNombre: apoderado?.pupiloNombre,
-          pupiloCurso: apoderado?.pupiloCurso,
+          pupiloRut: pupilo?.rut ?? apoderado?.pupiloRut,
+          pupiloNombre: pupilo?.nombre ?? apoderado?.pupiloNombre,
+          pupiloCurso: pupilo ? pupilo.curso ?? undefined : apoderado?.pupiloCurso,
           colegio: COLEGIO,
         });
       } catch (e) {
