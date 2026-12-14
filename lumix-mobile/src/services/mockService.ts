@@ -14,6 +14,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchConTimeout } from '../config';
 import { supabase, mensajeError } from '../supabase';
+import { JuegoLumix, RegistroJuegos, PARTIDAS_CON_PREMIO, calcularPremio } from '../games/juegos';
 
 // Fecha legible para la bandeja: "Hoy, 08:30 hrs", "Ayer, 16:45 hrs" o "10/12, 09:00 hrs"
 function fechaComunicado(iso: string): string {
@@ -59,6 +60,8 @@ export interface LumixState {
   equippedItem: string | null;
   lastSemaforo: string | null;
   streakDays: number;
+  // Partidas de mini-juegos del día y récord de Lumix Vuela (opcional: estados guardados antes no lo tienen)
+  juegos?: RegistroJuegos;
 }
 
 export type NivelSemaforo = 'verde' | 'amarillo' | 'rojo';
@@ -266,6 +269,30 @@ class MobileMockService {
     this.state.coins += e.coins;
     this.save();
     return { state: this.getLumixState(), message: e.message };
+  }
+
+  // Mini-juegos: entrega monedas, XP y ánimo, solo en las primeras partidas del día de cada juego (PARTIDAS_CON_PREMIO)
+  registrarJuego(juego: JuegoLumix, puntaje: number): { state: LumixState; message: string; recompensado: boolean; record: boolean } {
+    const hoy = diaLocal(new Date());
+    const previo = this.state.juegos;
+    const registro: RegistroJuegos =
+      previo && previo.fecha === hoy ? { ...previo } : { fecha: hoy, vuelo: 0, memorice: 0, recordVuelo: previo?.recordVuelo ?? 0 };
+    const record = juego === 'vuelo' && puntaje > registro.recordVuelo;
+    if (record) registro.recordVuelo = puntaje;
+
+    const recompensado = registro[juego] < PARTIDAS_CON_PREMIO;
+    let message = '¡Bien jugado! Ya ganaste los premios de hoy en este juego; puedes seguir jugando por diversión.';
+    if (recompensado) {
+      registro[juego] += 1;
+      const p = calcularPremio(juego, puntaje);
+      this.state.happiness = Math.min(100, this.state.happiness + p.animo);
+      this.addXp(p.xp);
+      this.state.coins += p.monedas;
+      message = `¡Lumix lo pasó genial jugando contigo! +${p.monedas} 🪙 · +${p.xp} XP · +${p.animo} Ánimo`;
+    }
+    this.state.juegos = registro;
+    this.save();
+    return { state: { ...this.state }, message, recompensado, record };
   }
 
   // Devuelve true si este registro dio recompensas (primer check-in del día)
