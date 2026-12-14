@@ -1,63 +1,86 @@
 /**
- * [PROYECTO 2: PORTAL WEB - React + Vite]
- * Ruta: lumix-web/src/screens/DocenteDashboard.tsx
+ * [PORTAL WEB - React + Vite]
+ * Ruta: lumix-web/src/screens/DocenteView.tsx
  *
- * Panel del Docente / Profesor Jefe (1° Medio A):
- * - Métricas agregadas y anónimas de aula según Ley N° 19.628 y N° 21.430
- * - Prohibición de acceso a datos individuales privados
- * - Emisión de comunicados unidireccionales de curso
+ * MÓDULO 1: Matriz de Roles (Docentes / Profesores Jefes)
+ * - Métricas emocionales consolidadas y 100% ANÓNIMAS por aula (1° Medio A)
+ * - Cumplimiento estricto de la Ley N° 19.628 y Ley N° 21.430:
+ *   Docentes NO tienen acceso a identidades individuales ni respuestas confidenciales
+ * - Tendencias de bienestar escolar y envío de comunicados oficiales unidireccionales de curso
  */
 
 import React, { useState } from 'react';
+import { comunicadosService } from '../services/comunicados';
+import { supabaseHabilitado } from '../services/supabase';
 import {
   Users,
+  ShieldAlert,
+  Send,
+  PieChart,
   Smile,
   AlertTriangle,
   Frown,
-  Lock,
-  Send,
   CheckCircle2,
+  Lock,
   Calendar,
   Sparkles,
-  TrendingUp,
 } from 'lucide-react';
-import { WebUser } from '../App';
 
-export const DocenteDashboard: React.FC<{ user: WebUser }> = ({ user }) => {
-  const [comunicado, setComunicado] = useState('');
-  const [enviado, setEnviado] = useState(false);
+export const DocenteView: React.FC = () => {
+  const [tituloComunicado, setTituloComunicado] = useState('');
+  const [nuevoComunicado, setNuevoComunicado] = useState('');
+  const [comunicadoEnviado, setComunicadoEnviado] = useState<string | null>(null);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  const [publicando, setPublicando] = useState(false);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSendCourseNotice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!comunicado.trim()) return;
-    setEnviado(true);
-    setComunicado('');
-    setTimeout(() => setEnviado(false), 3500);
+    if (!nuevoComunicado.trim() || !tituloComunicado.trim() || publicando) return;
+    setPublicando(true);
+    setErrorEnvio(null);
+    try {
+      const ms = await comunicadosService.publicarComunicado(tituloComunicado, nuevoComunicado, 'curso', '1° Medio A');
+      setComunicadoEnviado(
+        supabaseHabilitado
+          ? `Comunicado publicado en ${ms} ms. Ya está en la app de los estudiantes del curso.`
+          : 'Comunicado publicado con éxito'
+      );
+      setTituloComunicado('');
+      setNuevoComunicado('');
+      setTimeout(() => setComunicadoEnviado(null), 5000);
+    } catch (err) {
+      setErrorEnvio(err instanceof Error ? err.message : 'No se pudo publicar el comunicado.');
+    } finally {
+      setPublicando(false);
+    }
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-6">
       {/* Top Banner */}
-      <div className="p-6 rounded-3xl bg-gradient-to-r from-teal-800 via-teal-900 to-slate-900 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-semibold mb-2">
-            <Users className="w-3.5 h-3.5 text-teal-200" /> Portal Docente · Profesor Jefe
+      <div className="p-5 rounded-3xl bg-gradient-to-r from-teal-700 via-teal-800 to-slate-900 text-white shadow-md">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-semibold mb-2">
+              <Users className="w-3.5 h-3.5 text-teal-200" /> Portal Docente · Profesor Jefe
+            </div>
+            <h2 className="text-xl md:text-2xl font-bold font-heading">
+              Prof. Lorena Castro — 1° Medio A
+            </h2>
+            <p className="text-xs text-teal-100 mt-0.5">
+              Colegio Fénix · Valparaíso · 38 estudiantes matriculados (89% participación hoy)
+            </p>
           </div>
-          <h2 className="text-xl md:text-2xl font-bold font-heading">
-            {user.nombre} — {user.cursoAsignado || '1° Medio A'}
-          </h2>
-          <p className="text-xs text-teal-100 mt-0.5">
-            Colegio Fénix · Valparaíso · 38 estudiantes matriculados (89% participación hoy)
-          </p>
-        </div>
 
-        <div className="bg-white/10 backdrop-blur-md p-3.5 rounded-2xl border border-white/20 text-center">
-          <span className="block text-[11px] text-teal-200 uppercase font-semibold">
-            Tiempo Promedio Check-in
-          </span>
-          <span className="text-2xl font-black text-emerald-300">
-            31 seg (&lt; 45s)
-          </span>
+          {/* SLA Check-in Badge */}
+          <div className="bg-white/10 backdrop-blur-md p-3 rounded-2xl border border-white/20 text-center">
+            <span className="block text-[11px] text-teal-200 uppercase font-semibold">
+              Tiempo Promedio Check-in
+            </span>
+            <span className="text-2xl font-black text-emerald-300">
+              31 seg (&lt; 45s)
+            </span>
+          </div>
         </div>
       </div>
 
@@ -159,16 +182,23 @@ export const DocenteDashboard: React.FC<{ user: WebUser }> = ({ user }) => {
         <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-sm space-y-3 flex flex-col justify-between">
           <div>
             <h4 className="text-sm font-bold text-slate-800 font-heading">
-              Enviar Comunicado al Curso
+              Enviar Comunicado al 1° Medio A
             </h4>
             <p className="text-[11px] text-slate-500">
               Canal unidireccional directo a las apps de estudiantes y apoderados.
             </p>
 
-            <form onSubmit={handleSend} className="mt-3 space-y-2">
+            <form onSubmit={handleSendCourseNotice} className="mt-3 space-y-2">
+              <input
+                value={tituloComunicado}
+                onChange={(e) => setTituloComunicado(e.target.value)}
+                maxLength={120}
+                placeholder="Título (ej: 📅 Jornada de vida saludable)"
+                className="w-full p-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50/50"
+              />
               <textarea
-                value={comunicado}
-                onChange={(e) => setComunicado(e.target.value)}
+                value={nuevoComunicado}
+                onChange={(e) => setNuevoComunicado(e.target.value)}
                 placeholder="Ej: Estimados: recuerden traer ropa deportiva para la jornada de vida saludable..."
                 rows={3}
                 className="w-full p-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500 bg-slate-50/50 resize-none"
@@ -176,17 +206,22 @@ export const DocenteDashboard: React.FC<{ user: WebUser }> = ({ user }) => {
 
               <button
                 type="submit"
-                disabled={!comunicado.trim()}
+                disabled={!nuevoComunicado.trim() || !tituloComunicado.trim() || publicando}
                 className="w-full py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-teal-100 transition-all flex items-center justify-center gap-1.5"
               >
-                <Send className="w-3.5 h-3.5" /> Publicar en Bandeja de Curso
+                <Send className="w-3.5 h-3.5" /> {publicando ? 'Publicando...' : 'Publicar en Bandeja de Curso'}
               </button>
             </form>
           </div>
 
-          {enviado && (
-            <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-bold flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Comunicado publicado con éxito
+          {comunicadoEnviado && (
+            <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-bold flex items-center gap-1.5 animate-fade-in">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> {comunicadoEnviado}
+            </div>
+          )}
+          {errorEnvio && (
+            <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 font-bold">
+              No se publicó: {errorEnvio}
             </div>
           )}
         </div>
