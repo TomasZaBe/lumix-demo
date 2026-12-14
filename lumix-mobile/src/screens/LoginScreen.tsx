@@ -2,13 +2,14 @@
  * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/src/screens/LoginScreen.tsx
  *
- * Login por RUT para Estudiantes y Apoderados (sin pedir correo a menores, Ley N° 21.430).
+ * Login por RUT para Estudiantes, Apoderados y Funcionarios (sin pedir correo a menores, Ley N° 21.430).
+ * Funcionarios: Dupla Psicosocial (recibe las alertas en vivo) y docentes (resumen anónimo de su curso).
  */
 
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { authService, ACCESOS_DEMO, MobileUser } from '../services/authService';
+import { authService, ACCESOS_DEMO, MobileUser, TipoIngreso } from '../services/authService';
 import { formatearRut, validarRut, validarClave, RUT_LARGO_MAX, CLAVE_LARGO_MAX } from '../utils/rut';
 import { ServidorConfig } from '../components/ServidorConfig';
 import { colors } from '../theme';
@@ -17,8 +18,14 @@ interface Props {
   onLogin: (user: MobileUser) => void;
 }
 
+const TEXTOS: Record<TipoIngreso, { pestana: string; rut: string; clave: string }> = {
+  estudiante: { pestana: 'Estudiante', rut: 'RUT del Estudiante:', clave: 'Contraseña (Demo: lumix1234):' },
+  apoderado: { pestana: 'Apoderado', rut: 'RUT del Apoderado:', clave: 'Contraseña (Demo: fenix2026):' },
+  funcionario: { pestana: 'Funcionario', rut: 'RUT del Funcionario:', clave: 'Contraseña institucional:' },
+};
+
 export default function LoginScreen({ onLogin }: Props) {
-  const [tipo, setTipo] = useState<'estudiante' | 'apoderado'>('estudiante');
+  const [tipo, setTipo] = useState<TipoIngreso>('estudiante');
   const [rut, setRut] = useState('');
   const [secreto, setSecreto] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +47,7 @@ export default function LoginScreen({ onLogin }: Props) {
     else setError(res.error);
   };
 
-  const cambiarTipo = (t: 'estudiante' | 'apoderado') => {
+  const cambiarTipo = (t: TipoIngreso) => {
     setTipo(t);
     setSecreto('');
     setError(null);
@@ -58,16 +65,18 @@ export default function LoginScreen({ onLogin }: Props) {
             <Text style={styles.subtitle}>Colegio Fénix · App Móvil</Text>
 
             <View style={styles.tabs}>
-              {(['estudiante', 'apoderado'] as const).map((t) => (
+              {(['estudiante', 'apoderado', 'funcionario'] as const).map((t) => (
                 <TouchableOpacity key={t} style={[styles.tab, tipo === t && styles.tabActive]} onPress={() => cambiarTipo(t)}>
-                  <Text style={[styles.tabText, tipo === t && styles.tabTextActive]}>{t === 'estudiante' ? 'Estudiante' : 'Apoderado'}</Text>
+                  <Text style={[styles.tabText, tipo === t && styles.tabTextActive]} numberOfLines={1}>
+                    {TEXTOS[t].pestana}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.label}>{tipo === 'estudiante' ? 'RUT del Estudiante:' : 'RUT del Apoderado:'}</Text>
+            <Text style={styles.label}>{TEXTOS[tipo].rut}</Text>
             <TextInput
               style={styles.input}
               placeholder="Ej: 21.849.201-0"
@@ -79,7 +88,7 @@ export default function LoginScreen({ onLogin }: Props) {
               autoCorrect={false}
             />
 
-            <Text style={styles.label}>{tipo === 'estudiante' ? 'Contraseña (Demo: lumix1234):' : 'Contraseña (Demo: fenix2026):'}</Text>
+            <Text style={styles.label}>{TEXTOS[tipo].clave}</Text>
             <TextInput
               style={styles.input}
               placeholder="••••••••"
@@ -101,7 +110,7 @@ export default function LoginScreen({ onLogin }: Props) {
 
             <View style={styles.demo}>
               <Text style={styles.demoHeader}>ACCESOS DEMO (1 TOQUE)</Text>
-              {ACCESOS_DEMO.map((a) => (
+              {ACCESOS_DEMO.filter((a) => a.tipo === tipo).map((a) => (
                 <TouchableOpacity key={a.rut} style={styles.demoBtn} onPress={() => ingresar(a.rut, a.secreto, a.tipo)}>
                   <Text style={styles.demoText}>{a.etiqueta}</Text>
                   <Text style={styles.demoArrow}>Entrar →</Text>
@@ -129,10 +138,10 @@ const styles = StyleSheet.create({
   badgeEmoji: { fontSize: 38 },
   title: { fontSize: 24, fontWeight: '800', color: colors.white },
   subtitle: { fontSize: 13, color: colors.indigo200, marginTop: 2 },
-  tabs: { flexDirection: 'row', backgroundColor: colors.indigo900, borderRadius: 16, padding: 4, marginTop: 16, width: '100%', maxWidth: 320 },
+  tabs: { flexDirection: 'row', backgroundColor: colors.indigo900, borderRadius: 16, padding: 4, marginTop: 16, width: '100%', maxWidth: 360 },
   tab: { flex: 1, paddingVertical: 9, borderRadius: 12, alignItems: 'center' },
   tabActive: { backgroundColor: colors.white },
-  tabText: { fontSize: 13, fontWeight: '700', color: colors.indigo200 },
+  tabText: { fontSize: 12, fontWeight: '700', color: colors.indigo200 },
   tabTextActive: { color: colors.indigo900 },
   card: { backgroundColor: colors.white, width: '100%', maxWidth: 380, borderRadius: 28, padding: 20, elevation: 6 },
   label: { fontSize: 12, fontWeight: '700', color: colors.slate700, marginBottom: 6 },

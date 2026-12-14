@@ -2,7 +2,8 @@
  * [APP MÓVIL - Expo SDK 58]
  * Ruta: lumix-mobile/src/services/authService.ts
  *
- * Login por RUT para Estudiantes y Apoderados (sin pedir correo a menores de edad).
+ * Login por RUT para Estudiantes, Apoderados y Funcionarios (Dupla Psicosocial y docentes).
+ * Los menores no entregan correo: la cuenta de Supabase se identifica por el RUT.
  * - Con Supabase configurado: el RUT y la contraseña se validan en Supabase Auth, el rol se lee de la
  *   tabla perfiles (cargada desde el padrón escolar) y el token queda cifrado con expo-secure-store.
  * - Sin Supabase: se valida contra el padrón local de la demo (los mismos datos que la demo web).
@@ -16,8 +17,9 @@ import { validarRut, validarClave } from '../utils/rut';
 export interface MobileUser {
   rut: string;
   nombre: string;
-  rol: 'estudiante' | 'apoderado';
+  rol: 'estudiante' | 'apoderado' | 'docente' | 'convivencia';
   curso?: string;
+  cargo?: string; // solo funcionarios
   pupiloRut?: string;
   pupiloNombre?: string;
   pupiloCurso?: string;
@@ -62,11 +64,20 @@ const PADRON_MOVIL: {
   ],
 };
 
-// Accesos de un toque que muestra la pantalla de login
-export const ACCESOS_DEMO = [
+export type TipoIngreso = 'estudiante' | 'apoderado' | 'funcionario';
+
+const CARGO: Record<'docente' | 'convivencia', string> = {
+  docente: 'Docente',
+  convivencia: 'Dupla Psicosocial / Convivencia Escolar',
+};
+
+// Accesos de un toque que muestra la pantalla de login (cada pestaña muestra los suyos)
+export const ACCESOS_DEMO: Array<{ etiqueta: string; rut: string; secreto: string; tipo: TipoIngreso }> = [
   { etiqueta: '🧑‍🎓 Lucas Tapia (1° Medio A)', rut: '21.849.201-0', secreto: 'lumix1234', tipo: 'estudiante' as const },
   { etiqueta: '🧑‍🎓 Constanza Morales (1° Medio B)', rut: '21.482.901-0', secreto: 'lumix1234', tipo: 'estudiante' as const },
   { etiqueta: '👩‍👦 Marcela González (apoderada de Lucas)', rut: '14.821.903-6', secreto: 'fenix2026', tipo: 'apoderado' as const },
+  { etiqueta: '🧠 Macarena Soto (Dupla Psicosocial)', rut: '16.491.203-5', secreto: 'dupla123', tipo: 'funcionario' as const },
+  { etiqueta: '👩‍🏫 Prof. Lorena Castro (1° Medio A)', rut: '13.782.110-9', secreto: 'docente123', tipo: 'funcionario' as const },
 ];
 
 // "21.849.201-0", "218492014" y "21849201-4" se consideran el mismo RUT
@@ -81,7 +92,7 @@ function sinSecretos(u: MobileUser & { pin?: string; clave?: string }): MobileUs
 export type LoginResult = { success: true; user: MobileUser } | { success: false; error: string };
 
 class MobileAuthService {
-  async loginMobile(rut: string, secret: string, tipo: 'estudiante' | 'apoderado'): Promise<LoginResult> {
+  async loginMobile(rut: string, secret: string, tipo: TipoIngreso): Promise<LoginResult> {
     // El servicio también valida (no solo el formulario): ningún RUT inválido llega a Supabase
     const errorDatos = validarRut(rut) ?? validarClave(secret.trim());
     if (errorDatos) return { success: false, error: errorDatos };
@@ -102,14 +113,29 @@ class MobileAuthService {
           .select('rut, nombre, rol, curso')
           .eq('id', data.user.id)
           .single();
-        if (errPerfil || !perfil || perfil.rol !== tipo) {
+        const esFuncionario = perfil?.rol === 'docente' || perfil?.rol === 'convivencia';
+        const rolValido = tipo === 'funcionario' ? esFuncionario : perfil?.rol === tipo;
+        if (errPerfil || !perfil || !rolValido) {
           await supabase.auth.signOut();
           return {
             success: false,
             error: errPerfil
               ? mensajeError(errPerfil)
-              : `Esta cuenta no es de ${tipo === 'estudiante' ? 'estudiante' : 'apoderado'}.`,
+              : perfil?.rol === 'directivo'
+                ? 'El equipo directivo usa el Portal Web.'
+                : `Esta cuenta no es de ${tipo === 'estudiante' ? 'estudiante' : tipo === 'apoderado' ? 'apoderado' : 'funcionario'}.`,
           };
+        }
+
+        if (esFuncionario) {
+          return this.guardar({
+            rut: perfil.rut,
+            nombre: perfil.nombre,
+            rol: perfil.rol,
+            curso: perfil.curso ?? undefined,
+            cargo: perfil.rol === 'docente' && perfil.curso ? `Profesor/a Jefe ${perfil.curso}` : CARGO[perfil.rol as 'docente' | 'convivencia'],
+            colegio: COLEGIO,
+          });
         }
 
         // El apoderado no puede leer el perfil del pupilo (RLS). La función mis_pupilos entrega solo
@@ -123,7 +149,7 @@ class MobileAuthService {
         return this.guardar({
           rut: perfil.rut,
           nombre: perfil.nombre,
-          rol: tipo,
+          rol: perfil.rol,
           curso: perfil.curso ?? undefined,
           pupiloRut: pupilo?.rut ?? apoderado?.pupiloRut,
           pupiloNombre: pupilo?.nombre ?? apoderado?.pupiloNombre,
@@ -133,6 +159,10 @@ class MobileAuthService {
       } catch (e) {
         return { success: false, error: mensajeError(e) };
       }
+    }
+
+    if (tipo === 'funcionario') {
+      return { success: false, error: 'El ingreso de funcionarios necesita conexión con Supabase.' };
     }
 
     if (tipo === 'estudiante') {
@@ -185,6 +215,7 @@ class MobileAuthService {
   // RUT del estudiante cuya mascota corresponde mostrar: el propio, o el pupilo del apoderado
   rutEstudianteDe(user: MobileUser): string | undefined {
     if (user.rol === 'estudiante') return user.rut;
+    if (user.rol !== 'apoderado') return undefined;
     return user.pupiloRut ?? PADRON_MOVIL.apoderados.find((a) => a.rut === user.rut)?.pupiloRut;
   }
 }
